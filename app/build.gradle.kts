@@ -11,7 +11,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.getbunker.rcon"
+        applicationId = "get.bunker.rcon"
         minSdk = 26
         targetSdk = 36
         versionCode = 2

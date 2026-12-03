@@ -17,7 +17,7 @@
 
 | Topic | Answer |
 | --- | --- |
-| **Package name** | `app.getbunker.rcon` (change in `app/build.gradle.kts` before the first upload if you prefer another; it cannot change later). |
+| **Package name** | `get.bunker.rcon` (the `applicationId` in `app/build.gradle.kts`; the Kotlin `namespace` stays `app.getbunker.rcon`). It must match the app created in Play Console and cannot change after the first upload. |
 | **Target / min SDK** | target 36, min 26 (Android 8). |
 | **Foreground service** | Declared as `specialUse` (`ConnectionService`). Justification text is already in the manifest: it keeps the admin's own WebSocket (RCON) connection open while the screen is off. You must complete the *Foreground service permissions* declaration form and may be asked for a short demo video. A user-visible notification is always shown and it stops when you leave the server. |
 | **Cleartext traffic** | Rust's WebRCON is plain `ws://`, so `network_security_config.xml` allows cleartext. Explain in review: connections go only to the server address the user typed in. |
