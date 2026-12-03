@@ -39,7 +39,9 @@
 > and kick, ban, mute, teleport or give items to players with a tap.
 >
 > • Live console with search, filters and command history
-> • Player list with ping, time online and health; tap a player for kick, ban, mute, teleport, give item and notes
+> • Player list with ping, time online and health; tap a player for their Steam profile, bans and hours, then kick, ban, mute, teleport, give item and notes
+> • Watch list: get told the moment chosen players join
+> • Alerts for server restarts, low FPS and sudden player drops
 > • Chat that looks like the game, with watch-word alerts, and talk back as yourself
 > • Server health charts, quick actions, scheduler, shortcuts, ban list and player database
 > • Several servers, auto-reconnect, background connection, app lock
@@ -48,7 +50,7 @@
 > Needs WebRCON turned on for your server (+rcon.web 1). Bunker is an independent community tool and is not affiliated with or
 > endorsed by Facepunch Studios. Rust is a trademark of Facepunch Studios.
 
-**Assets already in the repo (`store/`):** `play-store-icon-512.png` (the icon), `play/feature-graphic.png` (1024x500) and `play/screenshot-*.png` (seven 1080x1920 phone screenshots with captions, taken from the emulator against the mock server). Re-make them with `powershell -File toolsmake-store-assets.ps1` after replacing the raw shots in `store/raw/`. Retake the raw shots if the UI changes. The server names and addresses in them are made up.
+**Assets already in the repo (`store/`):** `play-store-icon-512.png` (the icon), `play/feature-graphic.png` (1024x500) and `play/screenshot-*.png` (eight 1080x1920 phone screenshots with captions, taken from the emulator against the mock server). Re-make them with `powershell -ExecutionPolicy Bypass -File tools\make-store-assets.ps1` after replacing the raw shots in `store/raw/`. Retake the raw shots if the UI changes. The server names and addresses in them are made up.
 
 ## 4. Before the first upload
 
