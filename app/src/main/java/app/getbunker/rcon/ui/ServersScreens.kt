@@ -69,9 +69,17 @@ import androidx.navigation.NavController
 import app.getbunker.rcon.R
 import app.getbunker.rcon.core.ConnState
 import app.getbunker.rcon.data.ServerProfile
-import app.getbunker.rcon.rcon.RconClient
+import app.getbunker.rcon.rcon.RconLink
 import app.getbunker.rcon.rcon.RconParsers
 import kotlinx.coroutines.launch
+
+/** Adds the built-in demo server (once) and opens it. Nothing is sent over the network: the server and its players are made up. */
+private fun startDemo(app: app.getbunker.rcon.core.AppContainer, nav: NavController) {
+    val existing = app.settings.current.servers.firstOrNull { it.isDemo }
+    val demo = existing ?: app.settings.saveServer(ServerProfile(name = "Demo server", host = ServerProfile.DEMO_HOST), "demo", makeActive = true)
+    app.sessions.open(demo.id)
+    nav.navigate(Routes.SESSION) { popUpTo(Routes.SERVERS) { inclusive = false } }
+}
 
 @Composable
 fun ServersScreen(nav: NavController) {
@@ -129,6 +137,8 @@ fun ServersScreen(nav: NavController) {
                 }
                 Spacer(Modifier.size(20.dp))
                 Button(onClick = { nav.navigate(Routes.edit()) }, colors = ButtonDefaults.buttonColors(containerColor = B.c.accent)) { Text("Add a server") }
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(onClick = { startDemo(app, nav) }) { Text("Try the demo (no server needed)") }
             }
         } else {
             LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -237,7 +247,7 @@ fun EditServerScreen(nav: NavController, id: String?) {
         testing = true
         result = null
         scope.launch {
-            val client = RconClient(app.http)
+            val client = RconLink.forProfile(profile(), app.http)
             val pw = if (password.isNotEmpty()) password else existing?.let { app.settings.password(it) }.orEmpty()
             result = try {
                 client.connect(hostClean, portNumber ?: 28016, pw, tls)
@@ -318,6 +328,10 @@ fun EditServerScreen(nav: NavController, id: String?) {
             }
             Button(onClick = { save(true) }, enabled = valid, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = B.c.accent)) { Text("Save and connect") }
             OutlinedButton(onClick = { save(false) }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Save without connecting") }
+            if (existing == null) {
+                Text("Just looking? The demo is a pretend server with made-up players and chat, so you can try everything without a Rust server.", color = B.c.muted, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { startDemo(app, nav) }, modifier = Modifier.fillMaxWidth()) { Text("Try the demo (no server needed)") }
+            }
             Spacer(Modifier.size(24.dp))
         }
     }

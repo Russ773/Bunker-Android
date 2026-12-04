@@ -44,6 +44,8 @@ import java.util.Locale
 private sealed interface SteamUi {
     data object Off : SteamUi
     data object Loading : SteamUi
+    /** The demo server's players are made up, so Steam is never asked about them. */
+    data object Demo : SteamUi
     data class Done(val result: SteamResult) : SteamUi
 }
 
@@ -69,8 +71,9 @@ fun PlayerCard(session: ServerSession, target: PlayerTarget) {
     val key = remember(settings.steamApiKeyEnc) { app.settings.steamApiKey() }
     val haveKey = SteamLookup.looksLikeKey(key)
 
-    var steam by remember(target.steamId) { mutableStateOf<SteamUi>(if (settings.steamLookups) SteamUi.Loading else SteamUi.Off) }
+    var steam by remember(target.steamId) { mutableStateOf<SteamUi>(if (session.profile.isDemo) SteamUi.Demo else if (settings.steamLookups) SteamUi.Loading else SteamUi.Off) }
     LaunchedEffect(target.steamId, settings.steamLookups, key) {
+        if (session.profile.isDemo) { steam = SteamUi.Demo; return@LaunchedEffect }
         if (!settings.steamLookups) { steam = SteamUi.Off; return@LaunchedEffect }
         steam = SteamUi.Loading
         steam = SteamUi.Done(SteamLookup.get(app.http, target.steamId, if (haveKey) key else null, playerName = target.name))
@@ -138,6 +141,7 @@ fun PlayerCard(session: ServerSession, target: PlayerTarget) {
         CardRow("Steam ID", target.steamId)
         when (val s = steam) {
             SteamUi.Off -> Text("Steam lookups are switched off in Settings.", style = MaterialTheme.typography.bodySmall, color = B.c.muted, modifier = Modifier.padding(top = 4.dp))
+            SteamUi.Demo -> Text("Demo player: Bunker does not ask Steam about made-up players. On a real server this shows their Steam profile, account age and bans.", style = MaterialTheme.typography.bodySmall, color = B.c.muted, modifier = Modifier.padding(top = 4.dp))
             SteamUi.Loading -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = B.c.accent)
                 Spacer(Modifier.size(10.dp))

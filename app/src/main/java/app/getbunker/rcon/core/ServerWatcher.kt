@@ -2,7 +2,7 @@ package app.getbunker.rcon.core
 
 import app.getbunker.rcon.data.ServerProfile
 import app.getbunker.rcon.rcon.PlayerInfo
-import app.getbunker.rcon.rcon.RconClient
+import app.getbunker.rcon.rcon.RconLink
 import app.getbunker.rcon.rcon.RconParsers
 import app.getbunker.rcon.rcon.ServerInfo
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,7 @@ data class WatchSnapshot(
  */
 class ServerWatcher(val profile: ServerProfile, private val password: String, http: OkHttpClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val rcon = RconClient(http)
+    private val rcon = RconLink.forProfile(profile, http)
     private val history = ArrayList<Int>()
     private var job: Job? = null
 

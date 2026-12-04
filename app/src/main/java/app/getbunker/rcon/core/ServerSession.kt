@@ -8,7 +8,7 @@ import app.getbunker.rcon.rcon.Cmd
 import app.getbunker.rcon.rcon.HealthSample
 import app.getbunker.rcon.rcon.LogKind
 import app.getbunker.rcon.rcon.PlayerInfo
-import app.getbunker.rcon.rcon.RconClient
+import app.getbunker.rcon.rcon.RconLink
 import app.getbunker.rcon.rcon.RconMessage
 import app.getbunker.rcon.rcon.RconParsers
 import app.getbunker.rcon.rcon.ServerInfo
@@ -61,7 +61,7 @@ object ReconnectPlan {
  */
 class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val rcon = RconClient(app.http)
+    private val rcon = RconLink.forProfile(profile, app.http)
     private val settings get() = app.settings
 
     val log = ConsoleLog(scope)

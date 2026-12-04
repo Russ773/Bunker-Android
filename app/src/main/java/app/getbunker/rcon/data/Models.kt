@@ -15,7 +15,15 @@ data class ServerProfile(
     val passwordEnc: String = "",
 ) {
     val displayName: String get() = name.ifBlank { host }
-    val address: String get() = "$host:$port"
+    val address: String get() = if (isDemo) "Demo: made-up players, no network" else "$host:$port"
+
+    /** The built-in demo server: made-up data, no network. */
+    val isDemo: Boolean get() = host == DEMO_HOST
+
+    companion object {
+        /** Not a real address (.invalid never resolves), so a demo server can never be mistaken for a real one. */
+        const val DEMO_HOST = "demo.bunker.invalid"
+    }
 }
 
 /** A user-defined button that runs a console command. */

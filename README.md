@@ -157,6 +157,8 @@ Start Bunker. The welcome screen asks for:
 
 Press **Test connection** (Bunker checks it and tells you what's wrong in plain words), then **Save and connect**.
 
+**No server yet?** Tap **Try the demo** on the welcome screen. It opens a pretend server that lives inside the app (made-up players, chat, plugins and bans, no network), so you can try every screen first.
+
 ### 3. Optional: chat as yourself
 
 To send chat with your own name and Steam picture, open **Settings → Chat as yourself**, set a name, and use **Copy plugin code** or **Share file** to put **BunkerChat.cs** in your server's `carbon/plugins` (Carbon) or `oxide/plugins` (Oxide) folder. It adds one admin-only command, `bunker.say`. Bunker works fine without it.
@@ -210,6 +212,8 @@ cd Bunker-Android
 > **Gradle crashing with `EXCEPTION_ACCESS_VIOLATION` in `jvm.dll`?** Some JDK builds crash the Gradle daemon in a GC thread on certain CPUs. `gradle.properties` already pins `-XX:+UseSerialGC`, which fixed it here.
 
 ### 🧪 Try it without a Rust server
+
+The quickest way is the **Try the demo** button in the app. To test against a real WebSocket instead, use the mock server:
 
 ```bash
 node tools/mock-rcon-server.js                       # port 28016, password "test"

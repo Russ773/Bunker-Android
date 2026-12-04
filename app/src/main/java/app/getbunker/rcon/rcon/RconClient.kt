@@ -33,22 +33,20 @@ class RconException(message: String) : Exception(message)
  * Minimal Rust WebRCON client: a WebSocket to ws://host:port/password that exchanges JSON messages
  * `{"Identifier": 1001, "Message": "serverinfo", "Name": "Bunker"}`.
  */
-class RconClient(private val http: OkHttpClient = defaultHttp) {
+class RconClient(private val http: OkHttpClient = defaultHttp) : RconLink {
     private var socket: WebSocket? = null
     private var generation = 0
     private var openedAt = 0L
     private val nextId = AtomicInteger(1000)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<RconMessage>>()
 
-    /** Console output and replies to commands sent with [send] (not [query]). */
-    @Volatile var onMessage: ((RconMessage) -> Unit)? = null
+    @Volatile override var onMessage: ((RconMessage) -> Unit)? = null
 
-    /** The connection ended without [disconnect] being called. The argument says why. */
-    @Volatile var onClosed: ((String) -> Unit)? = null
+    @Volatile override var onClosed: ((String) -> Unit)? = null
 
-    val isConnected: Boolean @Synchronized get() = socket != null
+    override val isConnected: Boolean @Synchronized get() = socket != null
 
-    suspend fun connect(host: String, port: Int, password: String, tls: Boolean = false, timeoutMs: Long = 10_000) {
+    override suspend fun connect(host: String, port: Int, password: String, tls: Boolean, timeoutMs: Long) {
         disconnect()
         val url = HttpUrl.Builder()
             .scheme(if (tls) "https" else "http")
@@ -122,14 +120,12 @@ class RconClient(private val http: OkHttpClient = defaultHttp) {
         callback?.invoke(why)
     }
 
-    /** Sends a command; the reply arrives through [onMessage]. */
-    fun send(command: String) {
+    override fun send(command: String) {
         val ws = synchronized(this) { socket } ?: throw RconException("Not connected")
         if (!ws.send(encode(nextId.incrementAndGet(), command))) throw RconException("Could not send (connection busy or closed)")
     }
 
-    /** Sends a command and returns its reply, which does not appear in the console. */
-    suspend fun query(command: String, timeoutMs: Long = 6000): String {
+    override suspend fun query(command: String, timeoutMs: Long): String {
         val ws = synchronized(this) { socket } ?: throw RconException("Not connected")
         val id = nextId.incrementAndGet()
         val waiter = CompletableDeferred<RconMessage>()
@@ -144,7 +140,7 @@ class RconClient(private val http: OkHttpClient = defaultHttp) {
         }
     }
 
-    fun disconnect() {
+    override fun disconnect() {
         val ws: WebSocket?
         synchronized(this) {
             generation++
