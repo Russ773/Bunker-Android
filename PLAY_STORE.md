@@ -35,21 +35,59 @@
 
 **Short description (80):** Admin your Rust server from your phone: console, players, chat and moderation.
 
-**Full description:**
-> Bunker is the admin console for your Rust server, now on your phone. Watch the live console, see who is online, read chat,
-> and kick, ban, mute, teleport or give items to players with a tap.
->
-> • Live console with search, filters and command history
-> • Player list with ping, time online and health; tap a player for their Steam profile, bans and hours, then kick, ban, mute, teleport, give item and notes
-> • Watch list: get told the moment chosen players join
-> • Alerts for server restarts, low FPS and sudden player drops
-> • Chat that looks like the game, with watch-word alerts, and talk back as yourself
-> • Server health charts, quick actions, scheduler, shortcuts, ban list and player database
-> • Several servers, auto-reconnect, background connection, app lock
-> • Passwords encrypted on your phone. No accounts, no analytics.
->
-> Needs WebRCON turned on for your server (+rcon.web 1). Bunker is an independent community tool and is not affiliated with or
-> endorsed by Facepunch Studios. Rust is a trademark of Facepunch Studios.
+**Full description (used from 0.2.2; Play limit 4000 characters):**
+```
+Bunker is a Rust server admin app: the RCON console for your Rust server, on your phone. Watch the live console, see who is online, read and answer in-game chat, and kick, ban, mute, teleport or give items to players with a tap. It connects straight to your server over WebRCON, so there is nothing to install on the server and no account to make.
+
+New to Bunker? Try the built-in demo server first. It has made-up players and chat, so you can try every screen without a Rust server.
+
+LIVE CONSOLE
+• The full server console as it happens, with search and filters
+• Send any RCON command, with your command history kept
+• Hide noisy plugins or words so the console stays readable
+• Typed a chat message into the console by mistake? Bunker spots it and offers to send it as chat
+
+PLAYER MANAGEMENT
+• Online players with ping, health and time played
+• Tap a player for their Steam profile and VAC and game bans; add your own free Steam key for hours in Rust and account age too
+• Kick, ban, unban, mute, teleport, give items and keep your own notes
+• Player database: everyone who has joined, with first and last seen, time played and a join and leave feed
+• Ban list with unban
+• Give items: search every Rust item with pictures and give it to one player or everyone
+
+CHAT
+• In-game chat that looks like the game
+• Talk back as yourself, with your own name, colour and Steam picture (with the small free Bunker Chat plugin for Carbon or Oxide/uMod), or as SERVER
+• Watch-words: get a notification when someone says a word you care about
+
+ALERTS AND MONITORING
+• Server restarted, including restarts you missed while reconnecting
+• Low server FPS for more than two minutes
+• Sudden drop in players, a sign of a crash or heavy lag
+• Watch list: be told the moment a player you are watching joins any of your servers
+• Connection lost, while Bunker is in the background
+• Server health charts for players, FPS, entities and memory
+• Overview of all your servers on one screen
+
+SERVER TOOLS
+• Quick actions: save the world, set the time, restart with an in-game countdown
+• Announcements with saved messages
+• Scheduler: run commands on a timer or at a time of day
+• Shortcuts: your own buttons for any console command
+• Carbon and Oxide/uMod plugins: list, reload, load and unload
+
+PRIVACY AND SECURITY
+• RCON passwords are encrypted with the Android Keystore and only ever sent to your own server
+• No accounts, no ads, no analytics
+• Optional app lock with fingerprint, face or screen lock
+• Optional: hide Bunker from screenshots and the recent apps screen
+
+Works with vanilla, Carbon and Oxide/uMod Rust servers. Your server needs WebRCON turned on with the startup parameters +rcon.web 1 +rcon.port and +rcon.password. Several servers, automatic reconnect, light and dark themes, and an optional background connection with a notification are included.
+
+Questions or ideas? Use Send feedback in Settings or email support@getbunker.app.
+
+Bunker is an independent community tool. It is not affiliated with or endorsed by Facepunch Studios. Rust is a trademark of Facepunch Studios.
+```
 
 **Assets already in the repo (`store/`):** `play-store-icon-512.png` (the icon), `play/feature-graphic.png` (1024x500) and `play/screenshot-*.png` (eight 1080x1920 phone screenshots with captions, taken from the emulator against the mock server). Re-make them with `powershell -ExecutionPolicy Bypass -File tools\make-store-assets.ps1` after replacing the raw shots in `store/raw/`. Retake the raw shots if the UI changes. The server names and addresses in them are made up.
 

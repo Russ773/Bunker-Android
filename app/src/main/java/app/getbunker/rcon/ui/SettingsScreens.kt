@@ -22,6 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -203,6 +207,16 @@ fun SettingsScreen(nav: NavController) {
                 "RCON passwords are encrypted with a key held in the Android Keystore and never leave your phone, except to your own server.",
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = B.c.muted,
             )
+
+            SectionHeader("Help and feedback")
+            Entry(Icons.Filled.School, "Show the walkthrough again", "A quick tour of the console, players, chat and alerts") { nav.navigate(Routes.intro(again = true)) }
+            Entry(Icons.Filled.Star, "Rate Bunker", "Leave a rating or review on Google Play") { openPlayListing(context) }
+            Entry(Icons.Filled.Email, "Send feedback", "Report a bug or suggest an idea by email to $SUPPORT_EMAIL") {
+                if (!sendFeedback(context)) {
+                    copyToClipboard(context, "Email", SUPPORT_EMAIL)
+                    say("No email app found. The address is copied: $SUPPORT_EMAIL")
+                }
+            }
             Spacer(Modifier.size(24.dp))
         }
     }

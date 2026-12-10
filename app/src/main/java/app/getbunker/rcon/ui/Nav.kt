@@ -31,8 +31,10 @@ object Routes {
     const val WATCHLIST = "watchlist"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val INTRO = "intro?again={again}"
 
     fun edit(id: String? = null) = if (id == null) "edit" else "edit?id=$id"
+    fun intro(again: Boolean) = "intro?again=$again"
 }
 
 /** Process-lifetime flag so "connect on launch" happens once, not every time the servers list is shown. */
@@ -42,9 +44,20 @@ private var autoConnectHandled = false
 fun BunkerNav() {
     val nav = rememberNavController()
     val app = LocalApp.current
-    val start = remember { if (app.settings.current.servers.isEmpty()) "edit" else Routes.SERVERS }
+    val start = remember {
+        val s = app.settings.current
+        when {
+            !s.firstRunDone -> Routes.INTRO // first launch (and once for people updating from 0.2.1 or older)
+            s.servers.isEmpty() -> "edit"
+            else -> Routes.SERVERS
+        }
+    }
 
     NavHost(navController = nav, startDestination = start) {
+        composable(
+            Routes.INTRO,
+            arguments = listOf(navArgument("again") { type = NavType.BoolType; defaultValue = false }),
+        ) { IntroScreen(nav, it.arguments?.getBoolean("again") ?: false) }
         composable(Routes.SERVERS) { ServersScreen(nav) }
         composable(
             Routes.EDIT,

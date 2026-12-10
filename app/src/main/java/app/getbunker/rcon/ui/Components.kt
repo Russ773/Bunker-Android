@@ -2,10 +2,15 @@
 
 package app.getbunker.rcon.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,12 +57,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.navigation.NavController
 import java.io.File
 
 @Composable
@@ -161,6 +168,7 @@ fun ConfirmDialog(
     text: String,
     confirmText: String = "OK",
     destructive: Boolean = false,
+    dismissText: String = "Cancel",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -173,7 +181,7 @@ fun ConfirmDialog(
                 Text(confirmText, color = if (destructive) B.c.err else B.c.accent, fontWeight = FontWeight.SemiBold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = B.c.muted) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText, color = B.c.muted) } },
         containerColor = B.c.panel,
     )
 }
@@ -261,6 +269,67 @@ fun openUrl(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) { }
+}
+
+const val SUPPORT_EMAIL = "support@getbunker.app"
+
+private fun appVersion(context: Context): String =
+    try { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() } catch (_: Exception) { "" }
+
+/** Opens Bunker's page in the Play Store app (or the Play website if the Store app is missing) so the user can rate it. */
+fun openPlayListing(context: Context) {
+    val id = context.packageName
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        openUrl(context, "https://play.google.com/store/apps/details?id=$id")
+    }
+}
+
+/**
+ * Starts an email to support in the user's own mail app. The app version, Android version and phone model are written
+ * into the body where the user can see (and delete) them before sending; nothing is sent unless they press send.
+ * Returns false when the phone has no mail app.
+ */
+fun sendFeedback(context: Context): Boolean {
+    val body = "\n\n\n---\nBunker ${appVersion(context)} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}"
+    val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+        .putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+        .putExtra(Intent.EXTRA_SUBJECT, "Bunker feedback")
+        .putExtra(Intent.EXTRA_TEXT, body)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return try { context.startActivity(mail); true } catch (_: ActivityNotFoundException) { false }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * On the first screen of the app, the Back button asks before it closes Bunker, so an accidental press does not drop you out.
+ * On every other screen Back goes back as usual. If a server is connected and Bunker keeps connections alive in the
+ * background, the prompt says so, because closing the screen does not end that connection.
+ */
+@Composable
+fun ConfirmExitOnBack(nav: NavController) {
+    val app = LocalApp.current
+    val context = LocalContext.current
+    var asking by remember { mutableStateOf(false) }
+    BackHandler(enabled = nav.previousBackStackEntry == null) { asking = true }
+    if (asking) {
+        val session = app.sessions.session.value
+        val stays = session != null && app.settings.current.keepConnected
+        ConfirmDialog(
+            title = "Exit Bunker?",
+            text = if (stays) "Bunker stays connected to ${session!!.profile.displayName} in the background, with its notification. Disconnect first if you want to stop it."
+            else "You can open it again from your home screen.",
+            confirmText = "Yes, exit", dismissText = "No, stay",
+            onConfirm = { context.findActivity()?.finish() },
+            onDismiss = { asking = false },
+        )
+    }
 }
 
 @Composable

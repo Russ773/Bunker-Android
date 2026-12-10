@@ -74,7 +74,7 @@ import app.getbunker.rcon.rcon.RconParsers
 import kotlinx.coroutines.launch
 
 /** Adds the built-in demo server (once) and opens it. Nothing is sent over the network: the server and its players are made up. */
-private fun startDemo(app: app.getbunker.rcon.core.AppContainer, nav: NavController) {
+internal fun startDemo(app: app.getbunker.rcon.core.AppContainer, nav: NavController) {
     val existing = app.settings.current.servers.firstOrNull { it.isDemo }
     val demo = existing ?: app.settings.saveServer(ServerProfile(name = "Demo server", host = ServerProfile.DEMO_HOST), "demo", makeActive = true)
     app.sessions.open(demo.id)
@@ -87,6 +87,7 @@ fun ServersScreen(nav: NavController) {
     val settings by app.settings.state.collectAsState()
     val active by app.sessions.session.collectAsState()
     var deleting by remember { mutableStateOf<ServerProfile?>(null) }
+    ConfirmExitOnBack(nav)
 
     Scaffold(
         containerColor = B.c.bg,
@@ -223,6 +224,7 @@ fun EditServerScreen(nav: NavController, id: String?) {
     var tls by remember { mutableStateOf(existing?.useTls ?: false) }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    ConfirmExitOnBack(nav)
 
     fun cleanedHost(): Pair<String, Int?> {
         var h = host.trim().removePrefix("ws://").removePrefix("wss://").removePrefix("http://").removePrefix("https://").trimEnd('/')
