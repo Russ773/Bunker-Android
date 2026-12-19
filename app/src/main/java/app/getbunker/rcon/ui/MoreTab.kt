@@ -50,7 +50,7 @@ fun MoreTab(nav: NavController) {
         SectionHeader("Players")
         Entry(Icons.Filled.Storage, "Player database", "Everyone who has joined, with your notes and a join/leave feed") { nav.navigate(Routes.PLAYER_DB) }
         Entry(Icons.Filled.Block, "Ban list", "See who is banned and unban them") { nav.navigate(Routes.BANS) }
-        Entry(Icons.Filled.CardGiftcard, "Give items", "Search every Rust item with pictures and give it to a player or everyone") { nav.navigate(Routes.GIVE) }
+        Entry(Icons.Filled.CardGiftcard, "Give items", "Search every Rust item with pictures. Give one item, or a whole list with Mass give, to chosen players or everyone") { nav.navigate(Routes.GIVE) }
 
         SectionHeader("Console")
         Entry(Icons.Filled.VisibilityOff, "Hide console messages", "Hide noisy plugins or words from the console") { nav.navigate(Routes.HIDDEN) }

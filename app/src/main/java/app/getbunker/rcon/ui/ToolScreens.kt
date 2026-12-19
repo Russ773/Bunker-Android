@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +73,8 @@ import app.getbunker.rcon.core.ServerSession
 import app.getbunker.rcon.data.CommandShortcut
 import app.getbunker.rcon.rcon.Cmd
 import app.getbunker.rcon.rcon.Fmt
+import app.getbunker.rcon.rcon.MassGive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -285,6 +291,22 @@ private fun ShortcutDialog(existing: CommandShortcut?, onSave: (CommandShortcut)
 
 @Composable
 fun GiveItemsScreen(session: ServerSession, nav: NavController) {
+    var mass by remember { mutableStateOf(false) }
+    ToolScreen("Give items", nav) { pad, notify ->
+        Column(Modifier.padding(pad).fillMaxSize().imePadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!mass, { mass = false }, label = { Text("Single") })
+                FilterChip(mass, { mass = true }, label = { Text("Mass give") })
+            }
+            Spacer(Modifier.size(4.dp))
+            if (mass) MassGivePanel(session, notify, Modifier.weight(1f)) else SingleGivePanel(session, notify, Modifier.weight(1f))
+        }
+    }
+}
+
+/** One item to one player or to everyone online. */
+@Composable
+private fun SingleGivePanel(session: ServerSession, notify: (String) -> Unit, modifier: Modifier) {
     val players by session.players.collectAsState()
     val state by session.state.collectAsState()
     val connected = state == ConnState.Connected
@@ -296,51 +318,208 @@ fun GiveItemsScreen(session: ServerSession, nav: NavController) {
     val n = amount.toIntOrNull()
     val valid = connected && item != null && n != null && n in 1..100000
     val targetName = players.firstOrNull { it.steamId == targetId }?.name
+    val scope = rememberCoroutineScope()
 
-    ToolScreen("Give items", nav) { pad, notify ->
-        val scope = rememberCoroutineScope()
-        fun give() {
-            val it = item ?: return
-            val count = n ?: return
-            scope.launch {
-                val cmd = if (targetId == null) "inventory.giveall \"${it.shortname}\" $count" else "inventory.giveto \"$targetId\" \"${it.shortname}\" $count"
-                val reply = session.run(cmd)
-                notify(reply?.lineSequence()?.firstOrNull()?.take(100) ?: "Gave $count x ${it.name} to ${targetName ?: "everyone online"}")
+    fun give() {
+        val it = item ?: return
+        val count = n ?: return
+        scope.launch {
+            val cmd = if (targetId == null) "inventory.giveall \"${it.shortname}\" $count" else "inventory.giveto \"$targetId\" \"${it.shortname}\" $count"
+            val reply = session.run(cmd)
+            notify(reply?.lineSequence()?.firstOrNull()?.take(100) ?: "Gave $count x ${it.name} to ${targetName ?: "everyone online"}")
+        }
+    }
+    Column(modifier) {
+        Box {
+            OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("To: " + (targetName ?: if (targetId != null) targetId!! else "Everyone online"), modifier = Modifier.weight(1f))
+                Text("v")
+            }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text("Everyone online") }, onClick = { targetId = null; menu = false })
+                players.sortedBy { it.name.lowercase() }.forEach { p ->
+                    DropdownMenuItem(text = { Text(p.name.ifBlank { p.steamId }) }, onClick = { targetId = p.steamId; menu = false })
+                }
             }
         }
-        Column(Modifier.padding(pad).fillMaxSize().imePadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            Box {
-                OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("To: " + (targetName ?: if (targetId != null) targetId!! else "Everyone online"), modifier = Modifier.weight(1f))
-                    Text("v")
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Everyone online") }, onClick = { targetId = null; menu = false })
-                    players.sortedBy { it.name.lowercase() }.forEach { p ->
-                        DropdownMenuItem(text = { Text(p.name.ifBlank { p.steamId }) }, onClick = { targetId = p.steamId; menu = false })
+        Spacer(Modifier.size(8.dp))
+        ItemSearch(item, onPick = { item = it }, modifier = Modifier.weight(1f))
+        Spacer(Modifier.size(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1, 10, 100, 1000, 10000).forEach { v -> FilterChip(amount == v.toString(), { amount = v.toString() }, label = { Text("$v") }) }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                amount, { amount = it.filter(Char::isDigit).take(6) }, label = { Text("Amount") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+            Spacer(Modifier.size(12.dp))
+            Button(onClick = { if (targetId == null) confirmAll = true else give() }, enabled = valid, colors = ButtonDefaults.buttonColors(containerColor = B.c.accent)) { Text("Give") }
+        }
+    }
+    if (confirmAll) ConfirmDialog(
+        "Give to everyone", "Give $n x ${item?.name} to EVERY player online?", "Give to all", destructive = true,
+        onConfirm = ::give, onDismiss = { confirmAll = false },
+    )
+}
+
+/** A list of items, given to everyone online or to ticked players in one go. */
+@Composable
+private fun MassGivePanel(session: ServerSession, notify: (String) -> Unit, modifier: Modifier) {
+    val players by session.players.collectAsState()
+    val state by session.state.collectAsState()
+    val connected = state == ConnState.Connected
+    var lines by remember { mutableStateOf(listOf<MassGive.Line>()) }
+    val infos = remember { mutableStateMapOf<String, ItemInfo>() }   // shortname -> item, for names and pictures in the list
+    var everyone by remember { mutableStateOf(true) }
+    var ticked by remember { mutableStateOf(setOf<String>()) }
+    var picking by remember { mutableStateOf(false) }
+    var item by remember { mutableStateOf<ItemInfo?>(null) }
+    var amount by remember { mutableStateOf("100") }
+    var confirm by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val n = amount.toIntOrNull()
+    val chosen = ticked.filter { id -> players.any { it.steamId == id } }   // only players still online
+    val commands = MassGive.commands(lines, if (everyone) null else chosen)
+    val who = when {
+        everyone -> "everyone online"
+        chosen.size == 1 -> players.first { it.steamId == chosen[0] }.name.ifBlank { chosen[0] }
+        else -> "${chosen.size} players"
+    }
+    val itemsText = if (lines.size == 1) "1 item" else "${lines.size} items"
+    val canAdd = item != null && n != null && n in 1..MassGive.MAX_AMOUNT &&
+        (lines.size < MassGive.MAX_ITEMS || lines.any { it.shortname == item!!.shortname })
+
+    fun giveAll() {
+        val list = commands
+        val what = itemsText; val to = who
+        scope.launch {
+            progress = 0 to list.size
+            list.forEachIndexed { i, cmd ->
+                session.command(cmd)
+                progress = i + 1 to list.size
+                delay(150)   // a short gap so a big list does not flood the server
+            }
+            progress = null
+            notify("Gave $what to $to")
+        }
+    }
+
+    Column(modifier) {
+        OutlinedButton(onClick = { picking = true }, enabled = progress == null, modifier = Modifier.fillMaxWidth()) {
+            Text("To: " + if (everyone) "Everyone online" else if (chosen.isEmpty()) "Choose players" else who, modifier = Modifier.weight(1f))
+            Text("v")
+        }
+        Spacer(Modifier.size(8.dp))
+        ItemSearch(item, onPick = { item = it }, modifier = Modifier.weight(1f))
+        Spacer(Modifier.size(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1, 10, 100, 1000, 10000).forEach { v -> FilterChip(amount == v.toString(), { amount = v.toString() }, label = { Text("$v") }) }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                amount, { amount = it.filter(Char::isDigit).take(6) }, label = { Text("Amount") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+            Spacer(Modifier.size(12.dp))
+            OutlinedButton(onClick = {
+                val it = item ?: return@OutlinedButton
+                infos[it.shortname] = it
+                lines = MassGive.add(lines, MassGive.Line(it.shortname, n!!))
+                item = null
+            }, enabled = canAdd && progress == null) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.size(4.dp)); Text("Add")
+            }
+        }
+        if (lines.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("To give ($itemsText)", style = MaterialTheme.typography.labelLarge, color = B.c.muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { lines = emptyList() }, enabled = progress == null) { Text("Clear", color = B.c.muted) }
+            }
+            Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
+                lines.forEach { line ->
+                    val info = infos[line.shortname]
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (info != null) ItemIcon(info, 32)
+                        Spacer(Modifier.size(10.dp))
+                        Text(info?.name ?: line.shortname, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("x ${String.format(Locale.UK, "%,d", line.amount)}", fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = { lines = lines.filter { it.shortname != line.shortname } }, enabled = progress == null) {
+                            Icon(Icons.Filled.Close, contentDescription = "Remove ${info?.name ?: line.shortname}", tint = B.c.muted)
+                        }
                     }
                 }
             }
-            Spacer(Modifier.size(8.dp))
-            ItemSearch(item, onPick = { item = it }, modifier = Modifier.weight(1f))
-            Spacer(Modifier.size(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 10, 100, 1000, 10000).forEach { v -> FilterChip(amount == v.toString(), { amount = v.toString() }, label = { Text("$v") }) }
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    amount, { amount = it.filter(Char::isDigit).take(6) }, label = { Text("Amount") }, singleLine = true, modifier = Modifier.weight(1f),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                )
-                Spacer(Modifier.size(12.dp))
-                Button(onClick = { if (targetId == null) confirmAll = true else give() }, enabled = valid, colors = ButtonDefaults.buttonColors(containerColor = B.c.accent)) { Text("Give") }
-            }
         }
-        if (confirmAll) ConfirmDialog(
-            "Give to everyone", "Give $n x ${item?.name} to EVERY player online?", "Give to all", destructive = true,
-            onConfirm = ::give, onDismiss = { confirmAll = false },
+        Button(
+            onClick = { confirm = true },
+            enabled = connected && progress == null && commands.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(containerColor = B.c.accent),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        ) {
+            Text(progress?.let { (done, all) -> "Giving $done of $all..." } ?: if (lines.isEmpty()) "Add items to give" else "Give $itemsText to $who", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    if (picking) RecipientDialog(players, everyone, ticked, onDone = { e, t -> everyone = e; ticked = t }, onDismiss = { picking = false })
+    if (confirm) {
+        val list = lines.take(6).joinToString("\n") { "• ${String.format(Locale.UK, "%,d", it.amount)} x ${infos[it.shortname]?.name ?: it.shortname}" } +
+            if (lines.size > 6) "\n• and ${lines.size - 6} more" else ""
+        ConfirmDialog(
+            "Mass give", "Give to ${if (everyone) "EVERY player online" else who}:\n\n$list",
+            "Give", destructive = everyone, onConfirm = ::giveAll, onDismiss = { confirm = false },
         )
     }
+}
+
+/** Tick the players to give to, or choose everyone online. */
+@Composable
+private fun RecipientDialog(
+    players: List<app.getbunker.rcon.rcon.PlayerInfo>,
+    everyone: Boolean,
+    ticked: Set<String>,
+    onDone: (everyone: Boolean, ticked: Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var all by remember { mutableStateOf(everyone) }
+    var picked by remember { mutableStateOf(ticked) }
+    var query by remember { mutableStateOf("") }
+    val shown = remember(players, query) {
+        players.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.steamId.contains(query) }.sortedBy { it.name.lowercase() }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Give to") },
+        text = {
+            Column {
+                Row(Modifier.fillMaxWidth().clickable { all = true; picked = emptySet() }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(all, { all = it; if (it) picked = emptySet() })
+                    Text("Everyone online (${players.size})", fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(color = B.c.border)
+                if (players.size > 8) OutlinedTextField(query, { query = it }, label = { Text("Search players") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(shown, key = { it.steamId }) { p ->
+                        val on = p.steamId in picked
+                        fun toggle() { picked = if (on) picked - p.steamId else picked + p.steamId; all = false }
+                        Row(Modifier.fillMaxWidth().clickable { toggle() }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, { toggle() })
+                            Text(p.name.ifBlank { p.steamId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDone(all || picked.isEmpty(), if (all) emptySet() else picked); onDismiss() }) {
+                Text(if (all || picked.isEmpty()) "Everyone" else "Done (${picked.size})", color = B.c.accent, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = B.c.muted) } },
+        containerColor = B.c.panel,
+    )
 }
 
 // -------------------------------------------------------------------------------------------------------- health

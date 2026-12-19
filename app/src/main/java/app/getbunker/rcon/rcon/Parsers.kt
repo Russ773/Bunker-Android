@@ -172,6 +172,34 @@ object Cmd {
     fun isSteamId(text: String?): Boolean = text != null && steamIdRegex.matches(text)
 }
 
+/** Builds the commands for Mass give: a list of items, given to everyone online or to chosen players. */
+object MassGive {
+    data class Line(val shortname: String, val amount: Int)
+
+    const val MAX_ITEMS = 20
+    const val MAX_AMOUNT = 100_000
+
+    /** Adds [line] to [list], or changes the amount if that item is already there. The list never grows past [MAX_ITEMS]. */
+    fun add(list: List<Line>, line: Line): List<Line> {
+        val i = list.indexOfFirst { it.shortname == line.shortname }
+        return when {
+            i >= 0 -> list.toMutableList().also { it[i] = line }
+            list.size >= MAX_ITEMS -> list
+            else -> list + line
+        }
+    }
+
+    /**
+     * One command per item for everyone ([steamIds] null), or one per item per player. Item names that could break the
+     * command, amounts outside 1..[MAX_AMOUNT] and anything that is not a Steam ID are left out.
+     */
+    fun commands(lines: List<Line>, steamIds: List<String>?): List<String> {
+        val ok = lines.filter { Cmd.safeItemRegex.matches(it.shortname) && it.amount in 1..MAX_AMOUNT }
+        if (steamIds == null) return ok.map { "inventory.giveall \"${it.shortname}\" ${it.amount}" }
+        return steamIds.filter(Cmd::isSteamId).distinct().flatMap { id -> ok.map { "inventory.giveto \"$id\" \"${it.shortname}\" ${it.amount}" } }
+    }
+}
+
 /** Tells whether something typed in the console box looks like a server command, or just a message. */
 object CommandGuess {
     private val known = setOf(
