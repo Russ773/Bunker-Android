@@ -148,8 +148,12 @@ fun ServersScreen(nav: NavController) {
                         server = server,
                         isActive = active?.profile?.id == server.id,
                         onOpen = {
-                            app.sessions.open(server.id)
-                            nav.navigate(Routes.SESSION)
+                            // A server restored from a backup has no password yet: ask for it instead of retrying a blank one.
+                            if (server.passwordEnc.isEmpty() && !server.isDemo) nav.navigate(Routes.edit(server.id))
+                            else {
+                                app.sessions.open(server.id)
+                                nav.navigate(Routes.SESSION)
+                            }
                         },
                         onEdit = { nav.navigate(Routes.edit(server.id)) },
                         onDelete = { deleting = server },
@@ -187,7 +191,10 @@ private fun ServerCard(server: ServerProfile, isActive: Boolean, onOpen: () -> U
             Column(Modifier.weight(1f)) {
                 Text(server.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(server.address + if (server.useTls) "  ·  secure" else "", style = MaterialTheme.typography.bodySmall, color = B.c.muted)
-                if (isActive) {
+                if (server.passwordEnc.isEmpty() && !server.isDemo) {
+                    Spacer(Modifier.size(8.dp))
+                    Pill("Needs password: tap to add it", B.c.warn)
+                } else if (isActive) {
                     Spacer(Modifier.size(8.dp))
                     when (liveState) {
                         ConnState.Connected -> Pill("Connected" + (info?.let { "  ·  ${it.players}/${it.maxPlayers} players" } ?: ""), B.c.ok)
@@ -220,6 +227,7 @@ fun EditServerScreen(nav: NavController, id: String?) {
     var host by remember { mutableStateOf(existing?.host.orEmpty()) }
     var port by remember { mutableStateOf((existing?.port ?: 28016).toString()) }
     var password by remember { mutableStateOf("") }
+    val hasSavedPassword = existing != null && existing.passwordEnc.isNotEmpty()
     var showPassword by remember { mutableStateOf(false) }
     var tls by remember { mutableStateOf(existing?.useTls ?: false) }
     var testing by remember { mutableStateOf(false) }
@@ -239,7 +247,7 @@ fun EditServerScreen(nav: NavController, id: String?) {
 
     val (hostClean, hostPort) = cleanedHost()
     val portNumber = hostPort ?: port.toIntOrNull()
-    val valid = hostClean.isNotBlank() && portNumber != null && portNumber in 1..65535 && (existing != null || password.isNotEmpty())
+    val valid = hostClean.isNotBlank() && portNumber != null && portNumber in 1..65535 && (hasSavedPassword || password.isNotEmpty())
 
     fun profile(): ServerProfile = (existing ?: ServerProfile()).copy(
         name = name.trim(), host = hostClean, port = portNumber ?: 28016, useTls = tls,
@@ -296,7 +304,7 @@ fun EditServerScreen(nav: NavController, id: String?) {
             )
             OutlinedTextField(
                 password, { password = it; result = null },
-                label = { Text(if (existing != null) "RCON password (leave blank to keep)" else "RCON password") },
+                label = { Text(if (hasSavedPassword) "RCON password (leave blank to keep)" else "RCON password") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
