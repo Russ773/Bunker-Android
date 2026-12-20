@@ -54,7 +54,7 @@ private data class IntroPage(val icon: ImageVector?, val title: String, val text
 private val pages = listOf(
     IntroPage(
         null, "Your Rust server in your pocket",
-        "Bunker connects straight to your own server over WebRCON. No account and no analytics: it talks to your server and nothing else.",
+        "Bunker connects straight to your own server over WebRCON. No account, no ads and no analytics. Your passwords stay on this phone.",
     ),
     IntroPage(
         Icons.Filled.Terminal, "Live console",
@@ -70,7 +70,7 @@ private val pages = listOf(
     ),
     IntroPage(
         Icons.Filled.NotificationsActive, "Alerts, even with the screen off",
-        "Bunker can tell you when the server restarts, FPS drops, lots of players leave at once, or someone on your watch list joins.",
+        "Bunker can tell you when the server restarts, FPS drops, a player sends an F7 report, or someone on your watch list joins. It can post alerts to Discord too.",
     ),
 )
 

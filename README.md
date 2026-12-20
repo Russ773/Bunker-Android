@@ -44,7 +44,7 @@ Watch the console, see who's online and run your server from your phone, without
 
 </div>
 
-Bunker for Android is in testing and is **coming to Google Play**. Until then:
+Bunker for Android is in a **closed test on Google Play** and will be on sale there soon. Until then:
 
 1. Build the app yourself (it takes a couple of minutes, see [Build from source](#-build-from-source)), or ask for a test build.
 2. Open the `.apk` on your phone and allow *install unknown apps* for the app you opened it from.
@@ -62,9 +62,9 @@ Everything you do most, one thumb away. The Android app follows the Windows app 
 
 | | |
 | --- | --- |
-| 📊 **Dashboard** | Players, server FPS, entities, memory, uptime and map at a glance, with live player and FPS charts, one-tap *Save*, *Announce* and *Tools*, your own shortcut buttons, who is online and the latest joins and leaves. |
+| 📊 **Dashboard** | Players, server FPS, entities, memory, uptime and map at a glance, a **wipe countdown** (the monthly forced wipe or your own schedule, with optional warnings in game chat), live player and FPS charts, one-tap *Save*, *Announce* and *Tools*, your own shortcut buttons, who is online and the latest joins and leaves. |
 | 🖥️ **Console** | Live, colour-coded output with command history, search, Chat / Warning / Error filters, and **hiding a whole plugin** (say, everything tagged `[Economics]`) or any words you choose. Tap a line to copy it or hide its plugin, long-press to copy, share the log. A **Command / Chat** switch lets you talk from the same box and asks "say this in chat?" before it sends ordinary words as a command. |
-| 👥 **Players** | Everyone online with ping, time played and health. Search, sort, pull to refresh. Tap a player to open their **player card**, then **kick, ban, mute, unmute, teleport them to someone (or someone to them), give an item with a searchable list and pictures, add a private note, put them on your watch list, copy their name or Steam ID, open their Steam profile and set admin permissions**. |
+| 👥 **Players** | Everyone online with ping, time played and health. Search, sort, pull to refresh. Tap a player to open their **player card**, then **kick, ban (for good or for 1 day to 30 days), mute, unmute, teleport them to someone (or someone to them), give an item with a searchable list and pictures, see their combat log, add a private note, put them on your watch list, copy their name or Steam ID, open their Steam profile and set admin permissions**. Long-press to **pick several players** and kick, mute, unmute, teleport or give items to all of them at once. |
 | 🪪 **Player card** | Their Steam picture and name, badges that matter (online, **banned**, private profile, limited account, your note, on your watch list), how they are doing on your server (ping, health, this visit, first and last seen, total time, visits) and what Steam says: account age, profile privacy and location. Add a free Steam key in Settings for **hours in Rust, the exact account age and the full ban record** (VAC, game and trade bans, and how long ago). Only the Steam ID is sent, only when a card is opened, and it can be switched off. |
 | 💬 **Chat** | Chat the way the game shows it: coloured player names, a green **[TEAM]** tag, plugin prefixes such as **[VIP]**, watch-words highlighted, and a box to talk back **as yourself** (your name, colour and Steam picture, through the small [BunkerChat plugin](app/src/main/assets/BunkerChat.cs)) or as SERVER. |
 | ⋯ **More** | Everything else below. |
@@ -81,14 +81,18 @@ Everything you do most, one thumb away. The Android app follows the Windows app 
 | ⏰ **Scheduler** | Recurring announcements, a daily world save, restart warning sequences with `wait` steps. Runs while Bunker is connected. |
 | 🔘 **Shortcuts** | Your own buttons for any console command, with an optional "ask first". |
 | 🗂️ **Player database** | Everyone Bunker has seen, with **your own notes**, time played and sessions, a live join / leave feed and **CSV export**. Tap anyone for the full player menu, even if they have left. |
-| 🚫 **Ban list** | Who is banned and until when, search, **unban**, or ban a Steam ID. |
-| 🎁 **Give items** | Search every current Rust item with its picture and give it to a player or everyone. The list comes from the game's own files and updates itself when Rust does. |
+| 🚫 **Ban list** | Who is banned and until when, search, **unban**, or ban a Steam ID for good or for a set time. |
+| 🚩 **Player reports** | Every **F7 report** players send, with who reported whom, why, and how many times that player has been reported. Tap one to open the player. You get a notification for each new report. |
+| 🎁 **Give items** | Search every current Rust item with its picture and give it to a player or everyone. **Mass give** sends a list of items to chosen players or everyone, and you can save lists as **kits**. The item list comes from the game's own files and updates itself when Rust does. |
 
 ### 📱 Made for a phone
 
 * 🔌 **Stays connected** with the screen off (a quiet notification keeps Android from closing it), and **auto-reconnects** if the connection drops: a restart, a wobble, a tunnel.
 * 🔔 **Alerts** when the connection is lost, when chat contains one of your watch-words, or (optionally) when someone joins. They show as notifications while Bunker is in the background.
-* 🚨 **Server alerts**: told when the server **restarts** (even one you missed while reconnecting), when **FPS stays low** (you set the limit), or when **many players leave at once**. Each is optional.
+* 🚨 **Server alerts**: told when the server **restarts** (even one you missed while reconnecting), when **FPS stays low** (you set the limit), when **many players leave at once**, or when a player sends an **F7 report**. Each is optional.
+* 💬 **Discord alerts**: paste a channel webhook in Settings and the same alerts are posted to Discord too, optionally with chat watch-words. Mentions are switched off, so a player can't make Bunker ping @everyone.
+* 🏠 **Home screen widget**: the server, players and FPS at a glance while Bunker is connected.
+* 💾 **Back up and restore**: save servers, shortcuts, schedules, kits, watch list, alerts and player notes to a file, and load them on another phone. Passwords and keys are never in the file.
 * 👁️ **Watch list**: pick players from their card (or add a Steam ID) and get a high-priority alert, with your note about them, the moment they join any of your servers.
 * ⏯️ **Buttons on the notification**: *Save world* and *Disconnect* without opening the app.
 * 🔋 **Gentle on the battery.** Polling slows down while the app is out of sight.
@@ -168,8 +172,8 @@ To send chat with your own name and Steam picture, open **Settings → Chat as y
 ## 🔒 Safety & privacy
 
 * 🔐 **RCON passwords are encrypted** with a key held in the Android Keystore. It never leaves the phone.
-* 🚫 **No accounts, no analytics, no ads, no tracking.** Nothing is backed up to the cloud or transferred to a new phone.
-* 📡 Bunker talks to **your server** and to **GitHub** (to fetch the Rust item list and pictures from [bobosneefdev/rust-items-json](https://github.com/bobosneefdev/rust-items-json), at most once a day, switchable off in Settings). Nothing else.
+* 🚫 **No accounts, no analytics, no ads, no tracking.** Nothing is backed up to the cloud. A backup file you make yourself never holds passwords, the Steam key or the Discord webhook.
+* 📡 Bunker talks to **your server** and to **GitHub** (to fetch the Rust item list and pictures from [bobosneefdev/rust-items-json](https://github.com/bobosneefdev/rust-items-json), at most once a day, switchable off in Settings). It talks to **Steam** only when you open a player card (switchable off) and to **Discord** only if you add a webhook. Nothing else.
 * 🧼 What you type into commands has its quotes and control characters removed first, so a name or a reason can't break out of its command.
 * ✋ **Risky things ask first**: restarts, running a command on all servers, giving items to everyone, unloading a plugin.
 * 🧪 The command, chat, filter, plugin-table and schedule rules have **automated tests** that run on every push.
@@ -185,7 +189,8 @@ Read the full [privacy policy](https://getbunker.app/privacy.html). Plain `ws://
 | Live data | `serverinfo`, `playerlist` |
 | Chat & announcements | `say`, and `bunker.say` (from the optional [BunkerChat plugin](app/src/main/assets/BunkerChat.cs)) |
 | Quick actions | `server.save`, `env.time`, `restart` |
-| Moderation | `kick`, `banid`, `unban`, `banlistex`, `mute`, `unmute`, `server.writecfg` |
+| Moderation | `kick`, `banid` (with a duration such as `7d` for timed bans), `unban`, `banlistex`, `mute`, `unmute`, `combatlog`, `server.writecfg` |
+| Player reports | none: Rust sends F7 reports to RCON on its own |
 | Permissions | `moderatorid`, `removemoderator`, `ownerid`, `removeowner` |
 | Teleport | `teleport` |
 | Give items | `inventory.giveto`, `inventory.giveall` |
@@ -268,6 +273,8 @@ See [PLAY_STORE.md](PLAY_STORE.md): create an upload key, `./gradlew :app:bundle
 - [x] App lock, dark and light themes
 - [x] Player card with Steam lookups (same as Windows 1.0.17)
 - [x] Server alerts (restart, low FPS, player drop), a watch list and notification buttons
+- [x] Timed bans, F7 reports, combat log, group actions, kits, wipe countdown, Discord alerts, widget, backup and restore (0.2.3)
+- [x] Google Play closed test
 - [ ] Google Play release
 - [ ] Community widgets (as on Windows)
 - [ ] iOS version

@@ -35,7 +35,7 @@
 
 **Short description (80):** Admin your Rust server from your phone: console, players, chat and moderation.
 
-**Full description (used from 0.2.2; Play limit 4000 characters):**
+**Full description (used from 0.2.3; Play limit 4000 characters):**
 ```
 Bunker is a Rust server admin app: the RCON console for your Rust server, on your phone. Watch the live console, see who is online, read and answer in-game chat, and kick, ban, mute, teleport or give items to players with a tap. It connects straight to your server over WebRCON, so there is nothing to install on the server and no account to make.
 
@@ -51,9 +51,14 @@ PLAYER MANAGEMENT
 • Online players with ping, health and time played
 • Tap a player for their Steam profile and VAC and game bans; add your own free Steam key for hours in Rust and account age too
 • Kick, ban, unban, mute, teleport, give items and keep your own notes
+• Timed bans: ban for 1 day, 3 days, a week, two weeks, 30 days, or for good
+• Pick several players at once and kick, mute, teleport or give items to all of them
+• Combat log on the player card: who they hit, who hit them, with what, and from how far
 • Player database: everyone who has joined, with first and last seen, time played and a join and leave feed
 • Ban list with unban
+• F7 player reports: every report in one list, with a notification for each new one
 • Give items: search every Rust item with pictures and give it to one player or everyone
+• Mass give: send a list of items at once, and save your lists as kits
 
 CHAT
 • In-game chat that looks like the game
@@ -66,6 +71,8 @@ ALERTS AND MONITORING
 • Sudden drop in players, a sign of a crash or heavy lag
 • Watch list: be told the moment a player you are watching joins any of your servers
 • Connection lost, while Bunker is in the background
+• Discord alerts: post alerts to a channel through a webhook
+• Home screen widget with players and FPS
 • Server health charts for players, FPS, entities and memory
 • Overview of all your servers on one screen
 
@@ -74,6 +81,7 @@ SERVER TOOLS
 • Announcements with saved messages
 • Scheduler: run commands on a timer or at a time of day
 • Shortcuts: your own buttons for any console command
+• Wipe countdown for the monthly forced wipe or your own schedule, with optional warnings in game chat
 • Carbon and Oxide/uMod plugins: list, reload, load and unload
 
 PRIVACY AND SECURITY
@@ -81,6 +89,7 @@ PRIVACY AND SECURITY
 • No accounts, no ads, no analytics
 • Optional app lock with fingerprint, face or screen lock
 • Optional: hide Bunker from screenshots and the recent apps screen
+• Back up your setup to a file and restore it on a new phone. Passwords are never in the file
 
 Works with vanilla, Carbon and Oxide/uMod Rust servers. Your server needs WebRCON turned on with the startup parameters +rcon.web 1 +rcon.port and +rcon.password. Several servers, automatic reconnect, light and dark themes, and an optional background connection with a notification are included.
 
