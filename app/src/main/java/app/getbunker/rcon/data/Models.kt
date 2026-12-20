@@ -101,6 +101,13 @@ data class AppSettings(
     val alertFpsBelow: Int = 20,
     val alertPlayerDrop: Boolean = false,
     val alertWatchList: Boolean = true,
+    /** Tell me when a player presses F7 and reports someone. */
+    val alertReports: Boolean = true,
+
+    // Discord: alerts also posted to a channel through a webhook the admin made. The address is encrypted like passwords.
+    val discordEnabled: Boolean = false,
+    val discordWebhookEnc: String = "",
+    val discordChatWatch: Boolean = false,
     /** Players to be told about when they join, whichever server you are on. */
     val watchList: List<WatchEntry> = emptyList(),
 
@@ -120,6 +127,10 @@ data class AppSettings(
     val shortcuts: List<CommandShortcut> = emptyList(),
     val schedules: List<ScheduledTask> = emptyList(),
     val savedAnnouncements: List<String> = emptyList(),
+    /** Saved Mass give lists ("Starter kit", "Raid pack"), shared by all servers. */
+    val giveKits: List<GiveKit> = emptyList(),
+    /** Wipe countdown and warnings, by server id. A server with no entry shows the monthly forced wipe. */
+    val wipePlans: Map<String, app.getbunker.rcon.core.WipePlan> = emptyMap(),
 
     // Items
     val useOnlineItemList: Boolean = true,
@@ -133,6 +144,13 @@ data class AppSettings(
     val activeServer: ServerProfile?
         get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
 }
+
+/** A saved Mass give list. Items are Rust shortnames with amounts. */
+@Serializable
+data class GiveKit(val name: String, val items: List<KitItem> = emptyList())
+
+@Serializable
+data class KitItem(val shortname: String, val amount: Int)
 
 /** A player on the watch list. The name is only for showing; the Steam ID is what is matched. */
 @Serializable

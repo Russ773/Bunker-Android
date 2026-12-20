@@ -21,6 +21,7 @@ object Routes {
     const val ANNOUNCE = "announce"
     const val SHORTCUTS = "shortcuts"
     const val BANS = "bans"
+    const val REPORTS = "reports"
     const val PLAYER_DB = "playerdb"
     const val SCHEDULES = "schedules"
     const val GIVE = "give"
@@ -68,6 +69,7 @@ fun BunkerNav() {
         composable(Routes.ANNOUNCE) { SessionGate(nav) { s -> AnnounceScreen(s, nav) } }
         composable(Routes.SHORTCUTS) { SessionGate(nav) { s -> ShortcutsScreen(s, nav) } }
         composable(Routes.BANS) { SessionGate(nav) { s -> BansScreen(s, nav) } }
+        composable(Routes.REPORTS) { SessionGate(nav) { s -> ReportsScreen(s, nav) } }
         composable(Routes.PLAYER_DB) { SessionGate(nav) { s -> PlayerDbScreen(s, nav) } }
         composable(Routes.SCHEDULES) { SessionGate(nav) { s -> SchedulesScreen(s, nav) } }
         composable(Routes.GIVE) { SessionGate(nav) { s -> GiveItemsScreen(s, nav) } }

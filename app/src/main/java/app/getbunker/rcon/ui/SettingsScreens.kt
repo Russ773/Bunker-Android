@@ -4,6 +4,8 @@ package app.getbunker.rcon.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,17 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import app.getbunker.rcon.steam.SteamLookup
-import kotlin.math.roundToInt
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -47,11 +45,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,14 +61,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavController
 import app.getbunker.rcon.R
 import app.getbunker.rcon.core.ConnectionService
+import app.getbunker.rcon.core.DiscordWebhook
+import app.getbunker.rcon.data.Backup
+import app.getbunker.rcon.data.BackupFile
+import app.getbunker.rcon.data.BunkerJson
+import app.getbunker.rcon.data.PlayerRecord
 import app.getbunker.rcon.data.ThemeMode
 import app.getbunker.rcon.rcon.Cmd
+import app.getbunker.rcon.steam.SteamLookup
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 
 @Composable
 private fun SettingSwitch(title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -88,6 +100,31 @@ fun SettingsScreen(nav: NavController) {
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun say(m: String) { scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(m) } }
+
+    // Back up and restore. The file is chosen with Android's own file picker, so it can go to the phone, Drive and so on.
+    var pendingRestore by remember { mutableStateOf<BackupFile?>(null) }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    app.sessions.session.value?.tracker?.save()
+                    val text = Backup.write(app.settings.current, readPlayerDatabases(context))
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
+                } catch (_: Exception) { false }
+            }
+            say(if (ok) "Backup saved. Passwords are not in it." else "Could not save the backup")
+        }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val b = withContext(Dispatchers.IO) {
+                try { context.contentResolver.openInputStream(uri)?.use { Backup.read(it.readBytes().decodeToString()) } } catch (_: Exception) { null }
+            }
+            if (b == null) say("That file is not a Bunker backup") else pendingRestore = b
+        }
+    }
 
     Scaffold(containerColor = B.c.bg, topBar = { BunkerTopBar("Settings", onBack = { nav.popBackStack() }) }, snackbarHost = { SnackbarHost(snack) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
@@ -145,7 +182,29 @@ fun SettingsScreen(nav: NavController) {
             }
             SettingSwitch("Sudden drop in players", "When many players leave within a few minutes (a crash or heavy lag). A restart is reported on its own.", s.alertPlayerDrop) { v -> app.settings.update { it.copy(alertPlayerDrop = v) } }
             SettingSwitch("Watch list", "When someone on your watch list joins a server, with your note about them", s.alertWatchList) { v -> app.settings.update { it.copy(alertWatchList = v) } }
+            SettingSwitch("Player reports (F7)", "When a player presses F7 and reports someone, with who and why", s.alertReports) { v -> app.settings.update { it.copy(alertReports = v) } }
             OutlinedButton(onClick = { nav.navigate(Routes.WATCHLIST) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Manage the watch list (${s.watchList.size})") }
+
+            SectionHeader("Discord")
+            var hookText by remember { mutableStateOf(app.settings.discordWebhook()) }
+            var testing by remember { mutableStateOf(false) }
+            val hookOk = DiscordWebhook.isValid(hookText)
+            SettingSwitch("Send alerts to Discord", "Post the server alerts above to a Discord channel, so your whole admin team sees them", s.discordEnabled && hookOk) { v ->
+                if (v && !hookOk) say("Paste a Discord webhook address first") else app.settings.update { it.copy(discordEnabled = v) }
+            }
+            OutlinedTextField(
+                hookText, { v -> hookText = v.trim().take(300); app.settings.setDiscordWebhook(hookText); if (!DiscordWebhook.isValid(hookText)) app.settings.update { it.copy(discordEnabled = false) } },
+                label = { Text("Webhook address") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                isError = hookText.isNotEmpty() && !hookOk,
+                supportingText = { Text(if (hookText.isNotEmpty() && !hookOk) "This should start with https://discord.com/api/webhooks/" else "In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Stored encrypted on this phone and sent only to Discord.") },
+            )
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(enabled = hookOk && !testing, onClick = {
+                    testing = true
+                    scope.launch { val err = app.discord.test(hookText); testing = false; say(err ?: "Test message sent. Check the channel.") }
+                }) { Text(if (testing) "Sending..." else "Send a test message", color = B.c.accent) }
+            }
+            SettingSwitch("Include chat watch-words", "Also post chat messages that contain your watch-words", s.discordChatWatch) { v -> app.settings.update { it.copy(discordChatWatch = v) } }
 
             SectionHeader("Chat as yourself")
             Text(
@@ -208,6 +267,14 @@ fun SettingsScreen(nav: NavController) {
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = B.c.muted,
             )
 
+            SectionHeader("Back up and restore")
+            Entry(Icons.Filled.Save, "Back up to a file", "Servers, shortcuts, schedules, kits, watch list, alerts and player notes. Passwords are left out") {
+                saveBackup.launch("bunker-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.UK).format(java.util.Date()) + ".json")
+            }
+            Entry(Icons.Filled.Restore, "Restore from a file", "Replaces this phone's Bunker setup with a backup. You type each server password once") {
+                openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+            }
+
             SectionHeader("Help and feedback")
             Entry(Icons.Filled.School, "Show the walkthrough again", "A quick tour of the console, players, chat and alerts") { nav.navigate(Routes.intro(again = true)) }
             Entry(Icons.Filled.Star, "Rate Bunker", "Leave a rating or review on Google Play") { openPlayListing(context) }
@@ -219,6 +286,41 @@ fun SettingsScreen(nav: NavController) {
             }
             Spacer(Modifier.size(24.dp))
         }
+    }
+
+    pendingRestore?.let { b ->
+        val date = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.UK).format(java.util.Date(b.createdMillis))
+        ConfirmDialog(
+            "Restore backup",
+            "From $date:\n${Backup.describe(b)}.\n\nThis replaces the setup on this phone and disconnects from the server. Servers you add back need their password typed once.",
+            "Restore", destructive = true,
+            onConfirm = {
+                scope.launch {
+                    app.sessions.close()
+                    withContext(Dispatchers.IO) { writePlayerDatabases(context, b.players) }
+                    app.settings.update { Backup.restore(it, b.settings) }
+                    val need = Backup.needPassword(app.settings.current).size
+                    say(if (need == 0) "Backup restored" else "Backup restored. $need server${if (need == 1) " needs its" else "s need their"} password: open ${if (need == 1) "it" else "each one"} from the server list")
+                }
+            },
+            onDismiss = { pendingRestore = null },
+        )
+    }
+}
+
+/** Every saved player database, by server id. */
+private fun readPlayerDatabases(context: android.content.Context): Map<String, List<PlayerRecord>> {
+    val dir = java.io.File(context.filesDir, "players")
+    return dir.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f ->
+        try { f.nameWithoutExtension to BunkerJson.decodeFromString<List<PlayerRecord>>(f.readText()) } catch (_: Exception) { null }
+    }.toMap()
+}
+
+private fun writePlayerDatabases(context: android.content.Context, players: Map<String, List<PlayerRecord>>) {
+    val dir = java.io.File(context.filesDir, "players").apply { mkdirs() }
+    for ((id, list) in players) {
+        if (!id.matches(Regex("[A-Za-z0-9-]{1,64}"))) continue   // server ids are UUIDs; never write outside the folder
+        try { java.io.File(dir, "$id.json").writeText(BunkerJson.encodeToString(list)) } catch (_: Exception) { }
     }
 }
 

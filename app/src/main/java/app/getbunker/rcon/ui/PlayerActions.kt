@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PersonPinCircle
@@ -53,13 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.getbunker.rcon.core.ConnState
 import app.getbunker.rcon.core.ServerSession
+import app.getbunker.rcon.rcon.BanLength
 import app.getbunker.rcon.rcon.Cmd
 import kotlinx.coroutines.launch
 
 /** Who the player menu is for. Players who are not online can still be copied, looked up, banned or given a note. */
 data class PlayerTarget(val steamId: String, val name: String, val ping: Int? = null, val online: Boolean = true)
 
-private enum class PlayerDialog { Kick, Ban, Mute, Unmute, TeleportTo, Bring, Give, Note, Permissions }
+private enum class PlayerDialog { Kick, Ban, Mute, Unmute, TeleportTo, Bring, Give, Note, Permissions, CombatLog }
 
 /**
  * The menu that opens when you tap a player: copy, Steam profile, kick, ban, mute, teleport, give items, notes and
@@ -117,6 +119,7 @@ fun PlayerActionsHost(session: ServerSession, target: PlayerTarget?, onDismiss: 
                 ActionRow(Icons.Filled.CardGiftcard, "Give item...", enabled = onlineNow && safeId) { sheetOpen = false; dialog = PlayerDialog.Give }
                 HorizontalDivider(color = B.c.border)
 
+                ActionRow(Icons.Filled.GpsFixed, "Combat log...", enabled = connected && safeId) { sheetOpen = false; dialog = PlayerDialog.CombatLog }
                 ActionRow(Icons.Filled.EditNote, "Add or edit note...") { sheetOpen = false; dialog = PlayerDialog.Note }
                 val watchedNow = app.settings.state.collectAsState().value.watchList.any { it.steamId == target.steamId }
                 ActionRow(if (watchedNow) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (watchedNow) "Remove from watch list" else "Add to watch list", enabled = safeId) {
@@ -137,11 +140,11 @@ fun PlayerActionsHost(session: ServerSession, target: PlayerTarget?, onDismiss: 
             onConfirm = { r -> send("kick \"${target.steamId}\" ${Cmd.quote(r.ifBlank { "Kicked by admin" })}", "Kick sent for $name") },
             onDismiss = ::closeDialog,
         )
-        PlayerDialog.Ban -> InputDialog(
-            title = "Ban $name", message = "${target.steamId}\nThis bans the player permanently.", label = "Reason (the player sees this)",
-            initial = "Banned by admin", confirmText = "Ban",
-            onConfirm = { r ->
-                send("banid ${target.steamId} ${Cmd.quote(target.name.ifBlank { target.steamId })} ${Cmd.quote(r.ifBlank { "Banned by admin" })}", "Ban sent for $name", alsoSave = true)
+        PlayerDialog.Ban -> BanDialog(
+            title = "Ban $name", fixedId = target.steamId, fixedName = target.name,
+            onBan = { id, n, r, days ->
+                val how = if (days == null) "" else " (${BanLength.options.first { it.days == days }.label})"
+                send(BanLength.command(id, n, r, days), "Ban sent for $name$how", alsoSave = true)
             },
             onDismiss = ::closeDialog,
         )
@@ -178,6 +181,7 @@ fun PlayerActionsHost(session: ServerSession, target: PlayerTarget?, onDismiss: 
             onGive = { item, amount -> send("inventory.giveto \"${target.steamId}\" \"$item\" $amount", "Gave $amount x $item to $name") },
             onDismiss = ::closeDialog,
         )
+        PlayerDialog.CombatLog -> CombatLogDialog(session, target.steamId, name, onDismiss = ::closeDialog)
         PlayerDialog.Note -> InputDialog(
             title = "Note about $name", message = "A private note, saved on this phone and shown in the player database.",
             label = "Note", initial = session.tracker.noteFor(target.steamId), confirmText = "Save", singleLine = false,

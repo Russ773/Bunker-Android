@@ -102,6 +102,10 @@ class SettingsStore(context: Context) {
 
     fun setSteamApiKey(key: String) = update { it.copy(steamApiKeyEnc = SecretBox.encrypt(key.trim())) }
 
+    fun discordWebhook(): String = SecretBox.decrypt(current.discordWebhookEnc)
+
+    fun setDiscordWebhook(url: String) = update { it.copy(discordWebhookEnc = if (url.isBlank()) "" else SecretBox.encrypt(url.trim())) }
+
     // ---- watch list
 
     fun isWatched(steamId: String): Boolean = current.watchList.any { it.steamId == steamId }

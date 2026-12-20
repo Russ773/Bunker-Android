@@ -159,7 +159,7 @@ fun SessionScreen(session: ServerSession, nav: NavController) {
                 Tab.Console -> ConsoleTab(session, nav, notify)
                 Tab.Players -> PlayersTab(session, notify)
                 Tab.Chat -> ChatTab(session, notify)
-                Tab.More -> MoreTab(nav)
+                Tab.More -> MoreTab(nav, session)
             }
         }
     }

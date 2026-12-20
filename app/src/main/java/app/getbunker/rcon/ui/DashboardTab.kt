@@ -101,6 +101,9 @@ internal fun DashboardTab(session: ServerSession, nav: NavController, notify: (S
             StatCard("Memory", if (i != null) Fmt.memory(i.memoryMb) else "-", Modifier.weight(1f))
         }
 
+        // ---- wipe countdown
+        WipeCard(session)
+
         // ---- quick buttons
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(

@@ -1,8 +1,11 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.getbunker.rcon.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -62,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,12 +76,14 @@ import app.getbunker.rcon.core.ConnState
 import app.getbunker.rcon.core.ItemInfo
 import app.getbunker.rcon.core.ServerSession
 import app.getbunker.rcon.data.CommandShortcut
+import app.getbunker.rcon.data.GiveKit
+import app.getbunker.rcon.data.KitItem
 import app.getbunker.rcon.rcon.Cmd
 import app.getbunker.rcon.rcon.Fmt
 import app.getbunker.rcon.rcon.MassGive
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /** The frame every tool screen shares: a title bar with a back button, a snackbar, and a `notify` function for results. */
 @Composable
@@ -378,7 +385,17 @@ private fun MassGivePanel(session: ServerSession, notify: (String) -> Unit, modi
     var amount by remember { mutableStateOf("100") }
     var confirm by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var savingKit by remember { mutableStateOf(false) }
+    var kitToDelete by remember { mutableStateOf<GiveKit?>(null) }
     val scope = rememberCoroutineScope()
+    val app = LocalApp.current
+    val kits = app.settings.state.collectAsState().value.giveKits
+
+    fun loadKit(k: GiveKit) {
+        lines = k.items.map { MassGive.Line(it.shortname, it.amount) }.take(MassGive.MAX_ITEMS)
+        k.items.forEach { ki -> app.items.find(ki.shortname)?.let { infos[ki.shortname] = it } }
+        notify("Loaded \"${k.name}\"")
+    }
 
     val n = amount.toIntOrNull()
     val chosen = ticked.filter { id -> players.any { it.steamId == id } }   // only players still online
@@ -412,6 +429,19 @@ private fun MassGivePanel(session: ServerSession, notify: (String) -> Unit, modi
             Text("To: " + if (everyone) "Everyone online" else if (chosen.isEmpty()) "Choose players" else who, modifier = Modifier.weight(1f))
             Text("v")
         }
+        if (kits.isNotEmpty()) {
+            // Saved kits: tap to load, long-press to delete.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Kits", style = MaterialTheme.typography.labelLarge, color = B.c.muted)
+                kits.forEach { k ->
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, B.c.border, RoundedCornerShape(8.dp))
+                        .combinedClickable(enabled = progress == null, onClick = { loadKit(k) }, onLongClick = { kitToDelete = k })
+                        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("${k.name} (${k.items.size})", maxLines = 1)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.size(8.dp))
         ItemSearch(item, onPick = { item = it }, modifier = Modifier.weight(1f))
         Spacer(Modifier.size(8.dp))
@@ -436,6 +466,7 @@ private fun MassGivePanel(session: ServerSession, notify: (String) -> Unit, modi
         if (lines.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("To give ($itemsText)", style = MaterialTheme.typography.labelLarge, color = B.c.muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { savingKit = true }, enabled = progress == null) { Text("Save as kit", color = B.c.accent) }
                 TextButton(onClick = { lines = emptyList() }, enabled = progress == null) { Text("Clear", color = B.c.muted) }
             }
             Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
@@ -463,6 +494,21 @@ private fun MassGivePanel(session: ServerSession, notify: (String) -> Unit, modi
         }
     }
 
+    if (savingKit) InputDialog(
+        title = "Save as kit", message = "Save these ${lines.size} items so you can give them again with one tap. A kit with the same name is replaced.",
+        label = "Kit name", initial = "", confirmText = "Save", allowEmpty = false,
+        onConfirm = { name ->
+            val kit = GiveKit(name.take(40), lines.map { KitItem(it.shortname, it.amount) })
+            app.settings.update { s -> s.copy(giveKits = (s.giveKits.filter { !it.name.equals(kit.name, true) } + kit).take(30)) }
+            notify("Saved kit \"${kit.name}\"")
+        },
+        onDismiss = { savingKit = false },
+    )
+    kitToDelete?.let { k ->
+        ConfirmDialog("Delete kit", "Delete the kit \"${k.name}\"?", "Delete", destructive = true,
+            onConfirm = { app.settings.update { s -> s.copy(giveKits = s.giveKits.filter { it.name != k.name }) }; notify("Kit deleted") },
+            onDismiss = { kitToDelete = null })
+    }
     if (picking) RecipientDialog(players, everyone, ticked, onDone = { e, t -> everyone = e; ticked = t }, onDismiss = { picking = false })
     if (confirm) {
         val list = lines.take(6).joinToString("\n") { "• ${String.format(Locale.UK, "%,d", it.amount)} x ${infos[it.shortname]?.name ?: it.shortname}" } +

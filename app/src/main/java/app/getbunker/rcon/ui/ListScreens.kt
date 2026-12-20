@@ -75,6 +75,7 @@ import app.getbunker.rcon.data.HideRule
 import app.getbunker.rcon.data.PlayerRecord
 import app.getbunker.rcon.data.ScheduledTask
 import app.getbunker.rcon.rcon.BanEntry
+import app.getbunker.rcon.rcon.BanLength
 import app.getbunker.rcon.rcon.BanListParser
 import app.getbunker.rcon.rcon.Cmd
 import app.getbunker.rcon.rcon.ConsoleFilter
@@ -193,10 +194,11 @@ fun BansScreen(session: ServerSession, nav: NavController) {
                 containerColor = B.c.panel,
             )
         }
-        if (adding) BanByIdDialog(
-            onBan = { id, name, reason ->
+        if (adding) BanDialog(
+            title = "Ban a Steam ID",
+            onBan = { id, name, reason, days ->
                 scope.launch {
-                    session.run("banid $id ${Cmd.quote(name.ifBlank { id })} ${Cmd.quote(reason.ifBlank { "Banned by admin" })}")
+                    session.run(BanLength.command(id, name, reason, days))
                     session.command("server.writecfg")
                     notify("Ban sent for $id"); load()
                 }
@@ -204,27 +206,6 @@ fun BansScreen(session: ServerSession, nav: NavController) {
             onDismiss = { adding = false },
         )
     }
-}
-
-@Composable
-private fun BanByIdDialog(onBan: (String, String, String) -> Unit, onDismiss: () -> Unit) {
-    var id by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var reason by remember { mutableStateOf("Banned by admin") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ban a Steam ID") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(id, { id = it.filter(Char::isDigit).take(17) }, label = { Text("Steam ID (17 digits)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(reason, { reason = it }, label = { Text("Reason") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = { TextButton(enabled = Cmd.isSteamId(id), onClick = { onBan(id, name.trim(), reason.trim()); onDismiss() }) { Text("Ban", color = B.c.err, fontWeight = FontWeight.SemiBold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = B.c.muted) } },
-        containerColor = B.c.panel,
-    )
 }
 
 // -------------------------------------------------------------------------------------------------------- player database

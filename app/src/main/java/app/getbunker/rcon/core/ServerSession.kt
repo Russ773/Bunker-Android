@@ -10,6 +10,7 @@ import app.getbunker.rcon.rcon.LogKind
 import app.getbunker.rcon.rcon.PlayerInfo
 import app.getbunker.rcon.rcon.RconLink
 import app.getbunker.rcon.rcon.RconMessage
+import app.getbunker.rcon.rcon.PlayerReport
 import app.getbunker.rcon.rcon.RconParsers
 import app.getbunker.rcon.rcon.ServerInfo
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,8 @@ sealed interface SessionEvent {
     data object Reconnected : SessionEvent
     data class ChatWatch(val name: String, val message: String) : SessionEvent
     data class PlayerJoined(val name: String) : SessionEvent
+    /** A player pressed F7 and reported someone (or sent feedback). */
+    data class Reported(val report: PlayerReport) : SessionEvent
 
     /** The server's uptime went backwards: it was restarted (or crashed and came back). */
     data class Restarted(val previousUptimeSeconds: Long) : SessionEvent
@@ -66,6 +69,7 @@ class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
 
     val log = ConsoleLog(scope)
     val tracker = PlayerTracker(profile.id, app.context)
+    val reports = ReportStore(profile.id, app.context)
 
     private val _state = MutableStateFlow(ConnState.Disconnected)
     val state: StateFlow<ConnState> = _state
@@ -219,6 +223,7 @@ class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
             _info.value = null
             _players.value = emptyList()
         }
+        if (state != ConnState.Connecting && !profile.isDemo) WidgetState.push(app.context, profile.displayName, state == ConnState.Connected, null)
     }
 
     // ------------------------------------------------------------------ monitor & scheduler
@@ -242,9 +247,26 @@ class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
         schedulerJob = scope.launch {
             while (isActive) {
                 delay(1000)
-                if (isConnected) runDueSchedules()
+                if (isConnected) { runDueSchedules(); checkWipeWarning() }
             }
         }
+    }
+
+    private var wipeWarnedFor = 0L
+    private var wipeWarned = setOf<Int>()
+
+    /** Warns players in chat before a wipe, if switched on for this server (see WipePlan). */
+    private fun checkWipeWarning() {
+        val plan = settings.current.wipePlans[profile.id] ?: return
+        if (!plan.warnPlayers) return
+        val now = System.currentTimeMillis()
+        val (wipe, forced) = WipeMath.next(plan, now)
+        if (wipe != wipeWarnedFor) { wipeWarnedFor = wipe; wipeWarned = emptySet() }
+        val m = WipeMath.warningDue(wipe, now, wipeWarned) ?: return
+        wipeWarned = wipeWarned + WipeMath.WARN_MINUTES.filter { it >= m }
+        // Say the real time left: if Bunker connects 6 minutes before, players hear "6 minutes", not "10".
+        val left = ((wipe - now + 59_999) / 60_000).toInt()
+        command("say ${Cmd.quote(WipeMath.warningText(left, forced))}")
     }
 
     private fun stopLoops() {
@@ -260,6 +282,7 @@ class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
             val players = RconParsers.parsePlayers(rcon.query("playerlist"))
             if (info != null) {
                 _info.value = info
+                if (!profile.isDemo) WidgetState.push(app.context, profile.displayName, true, info)
                 _history.value = (_history.value + HealthSample(System.currentTimeMillis(), info.players, info.fps, info.entities, info.memoryMb, info.uptimeSeconds)).takeLast(MAX_SAMPLES)
                 val s = settings.current
                 alerts.onReading(System.currentTimeMillis(), info, AlertConfig(s.alertRestart, s.alertLowFps, s.alertFpsBelow, playerDrop = s.alertPlayerDrop))
@@ -313,6 +336,14 @@ class ServerSession(val profile: ServerProfile, private val app: AppContainer) {
             val c = RconParsers.parseChat(m.message)
             val e = log.add(c.text, LogKind.Chat, c.userId, c.name, c.message, c.color, c.channel, c.tags)
             checkWatchWords(e.userName ?: "", e.message ?: e.text)
+            return
+        }
+        if (type == "report") {
+            val r = RconParsers.parseReport(m.message)
+            if (r == null) { log.add(m.message.trimEnd('\n'), LogKind.Warning); return }
+            log.add("[F7] " + r.summary + if (r.message.isNotBlank()) " - " + r.message.lineSequence().first().take(160) else "", LogKind.Warning)
+            reports.add(r)
+            if (r.aboutPlayer && settings.current.alertReports) _events.tryEmit(SessionEvent.Reported(r))
             return
         }
         val kind = when (type) { "warning" -> LogKind.Warning; "error" -> LogKind.Error; else -> LogKind.Normal }

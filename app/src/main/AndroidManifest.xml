@@ -41,6 +41,18 @@
                 android:value="Keeps the admin's RCON WebSocket connection to their own game server open so console output, chat and alerts keep arriving while the screen is off." />
         </service>
 
+        <receiver
+            android:name=".core.ServerWidget"
+            android:exported="false"
+            android:label="Bunker server">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_server_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

@@ -135,6 +135,56 @@ object RconParsers {
         val plain = raw.trimEnd('\n')
         return ChatParsed(plain, null, null, plain, null, 0, null)
     }
+
+    /**
+     * An F7 report. The server sends every player report to RCON as a "Report" message whose text is JSON:
+     * PlayerId, PlayerName (who reported), TargetId, TargetName (who was reported), Subject, Message and Type
+     * (cheat, abuse, name, spam...). Feedback reports (bugs, ideas) come the same way but without a target, and only
+     * when server.printreportstoconsole is on. Returns null if the text is not a report.
+     */
+    fun parseReport(raw: String, nowMillis: Long = System.currentTimeMillis()): PlayerReport? = try {
+        val r = json.parseToJsonElement(raw).jsonObject
+        if (!r.containsKey("PlayerId") || !r.containsKey("Subject")) null
+        else PlayerReport(
+            timeMillis = nowMillis,
+            reporterId = r.str("PlayerId"),
+            reporterName = ChatText.stripMarkup(r.str("PlayerName")),
+            targetId = r.str("TargetId"),
+            targetName = ChatText.stripMarkup(r.str("TargetName")),
+            subject = ChatText.stripMarkup(r.str("Subject")).take(200),
+            message = ChatText.stripMarkup(r.str("Message")).take(2000),
+            type = r.str("Type").lowercase(),
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** An F7 report from a player. [targetId] is empty for feedback reports (bugs, ideas), which are about no one. */
+@kotlinx.serialization.Serializable
+data class PlayerReport(
+    val timeMillis: Long,
+    val reporterId: String,
+    val reporterName: String,
+    val targetId: String,
+    val targetName: String,
+    val subject: String,
+    val message: String,
+    val type: String,
+) {
+    val aboutPlayer: Boolean get() = targetId.isNotBlank()
+
+    /** The report type in words: cheat, abuse, name, spam and so on, or "feedback" for reports about no player. */
+    val typeLabel: String get() = when {
+        type.isBlank() -> if (aboutPlayer) "report" else "feedback"
+        type.all(Char::isDigit) -> listOf("general", "bug", "cheat", "abuse", "idea", "other").getOrElse(type.toInt()) { "report" }
+        else -> type
+    }
+
+    /** One line for the console: "Ash reported Vex (cheat): aimbot at oil rig". */
+    val summary: String get() =
+        if (aboutPlayer) "${reporterName.ifBlank { reporterId }} reported ${targetName.ifBlank { targetId }} ($typeLabel): $subject"
+        else "${reporterName.ifBlank { reporterId }} sent $typeLabel: $subject"
 }
 
 /** Tidies chat text that chat plugins have already formatted, so it reads the way it does in the game. */
@@ -170,6 +220,118 @@ object Cmd {
     val steamIdRegex = Regex("^\\d{17}$")
     val safeItemRegex = Regex("^[A-Za-z0-9._-]{1,80}$")
     fun isSteamId(text: String?): Boolean = text != null && steamIdRegex.matches(text)
+}
+
+/**
+ * Ban lengths. Rust takes an optional length at the end of banid, such as 1d or 7d (days); without one the ban is
+ * permanent. Only whole days are offered, the unit every server version understands.
+ */
+object BanLength {
+    data class Option(val label: String, val days: Int?)   // days null = permanent
+
+    val options = listOf(
+        Option("Permanent", null), Option("1 day", 1), Option("3 days", 3), Option("1 week", 7), Option("2 weeks", 14), Option("30 days", 30),
+    )
+
+    /** The banid command for [steamId], with [days] (null = permanent). Name and reason are quoted safely. */
+    fun command(steamId: String, name: String, reason: String, days: Int?): String {
+        val base = "banid $steamId ${Cmd.quote(name.ifBlank { steamId })} ${Cmd.quote(reason.ifBlank { "Banned by admin" })}"
+        return if (days != null && days > 0) "$base ${days}d" else base
+    }
+
+    /** What the player is told it means, for the confirm text. */
+    fun describe(days: Int?): String = when (days) {
+        null -> "This bans the player permanently."
+        1 -> "This bans the player for 1 day."
+        else -> "This bans the player for $days days."
+    }
+
+    /** Reads a length such as 7d (also 12h, 30m, 45s, 2w) as seconds, or null for none or something not understood. */
+    fun seconds(code: String?): Long? {
+        val m = Regex("^(\\d{1,5})([smhdw])$").matchEntire(code?.trim()?.lowercase() ?: return null) ?: return null
+        val n = m.groupValues[1].toLong()
+        return n * when (m.groupValues[2]) { "s" -> 1L; "m" -> 60L; "h" -> 3600L; "d" -> 86_400L; else -> 604_800L }
+    }
+}
+
+/**
+ * Reads the reply to `combatlog <steamid>`: a text table with a header row (time, attacker, id, target, id, weapon,
+ * ammo, area, distance, old_hp, new_hp, info, ...) and one row per hit, columns padded with spaces. Columns are cut
+ * at the header's positions, so names with spaces still read correctly. Returns null if the text is not a table
+ * (for example "invalid player"); an empty list for "Combat log empty.".
+ */
+object CombatLogParser {
+    data class Hit(
+        val secondsAgo: Double?,
+        val attacker: String,
+        val attackerId: String,
+        val target: String,
+        val targetId: String,
+        val weapon: String,
+        val ammo: String,
+        val area: String,
+        val distance: String,
+        val oldHp: String,
+        val newHp: String,
+        val info: String,
+    ) {
+        val headshot: Boolean get() = area.contains("head", ignoreCase = true)
+        val metres: Double? get() = distance.removeSuffix("m").toDoubleOrNull()
+    }
+
+    fun parse(text: String): List<Hit>? {
+        val lines = text.lines().filter { it.isNotBlank() }
+        if (lines.any { it.trim().startsWith("Combat log empty", true) }) return emptyList()
+        val headerAt = lines.indexOfFirst { val t = it.trimStart(); t.startsWith("time") && t.contains("attacker") && t.contains("target") }
+        if (headerAt < 0) return null
+        val header = lines[headerAt]
+        // Column starts: each header word's position. The two "id" columns are told apart by order.
+        val names = ArrayList<String>(); val starts = ArrayList<Int>()
+        Regex("\\S+").findAll(header).forEach { names += it.value.lowercase(); starts += it.range.first }
+        fun col(row: String, i: Int): String {
+            if (i < 0 || i >= starts.size || starts[i] >= row.length) return ""
+            val end = if (i + 1 < starts.size) minOf(starts[i + 1], row.length) else row.length
+            return row.substring(starts[i], end).trim()
+        }
+        fun idx(name: String, nth: Int = 0) = names.withIndex().filter { it.value == name }.getOrNull(nth)?.index ?: -1
+        val hits = ArrayList<Hit>()
+        for (row in lines.drop(headerAt + 1)) {
+            if (row.trim().startsWith("+") || row.trim().all { it == '-' || it == ' ' }) continue
+            if (row.contains("events hidden", true) || row.contains("combatlogdelay", true)) continue
+            hits += Hit(
+                secondsAgo = col(row, idx("time")).removeSuffix("s").toDoubleOrNull(),
+                attacker = col(row, idx("attacker")), attackerId = col(row, idx("id", 0)),
+                target = col(row, idx("target")), targetId = col(row, idx("id", 1)),
+                weapon = col(row, idx("weapon")), ammo = col(row, idx("ammo")), area = col(row, idx("area")),
+                distance = col(row, idx("distance")), oldHp = col(row, idx("old_hp")), newHp = col(row, idx("new_hp")),
+                info = col(row, idx("info")),
+            )
+        }
+        return hits
+    }
+}
+
+/**
+ * Commands for doing one thing to several players at once (Players tab, select mode). Anything that is not a real
+ * Steam ID is left out, and each player appears once.
+ */
+object GroupAction {
+    private fun clean(ids: List<String>) = ids.filter(Cmd::isSteamId).distinct()
+
+    fun kick(ids: List<String>, reason: String): List<String> =
+        clean(ids).map { "kick \"$it\" ${Cmd.quote(reason.ifBlank { "Kicked by admin" })}" }
+
+    fun mute(ids: List<String>): List<String> = clean(ids).map { "mute \"$it\"" }
+
+    fun unmute(ids: List<String>): List<String> = clean(ids).map { "unmute \"$it\"" }
+
+    /** Teleports every chosen player to [toId]. The player being teleported to is skipped if they are in the list. */
+    fun teleportTo(ids: List<String>, toId: String): List<String> =
+        if (!Cmd.isSteamId(toId)) emptyList() else clean(ids).filter { it != toId }.map { "teleport \"$it\" \"$toId\"" }
+
+    fun give(ids: List<String>, shortname: String, amount: Int): List<String> =
+        if (!Cmd.safeItemRegex.matches(shortname) || amount !in 1..MassGive.MAX_AMOUNT) emptyList()
+        else clean(ids).map { "inventory.giveto \"$it\" \"$shortname\" $amount" }
 }
 
 /** Builds the commands for Mass give: a list of items, given to everyone online or to chosen players. */

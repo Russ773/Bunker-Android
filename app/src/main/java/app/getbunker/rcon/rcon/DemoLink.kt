@@ -156,12 +156,14 @@ class DemoWorld(
             }
             "banid" -> {
                 val id = a.getOrNull(0).orEmpty()
-                bans += Ban(id, a.getOrElse(1) { "" }, a.getOrElse(2) { "" }, -1)
+                val secs = BanLength.seconds(a.getOrNull(3))
+                bans += Ban(id, a.getOrElse(1) { "" }, a.getOrElse(2) { "" }, if (secs == null) -1 else System.currentTimeMillis() / 1000 + secs)
                 find(id)?.let { remove(it, "banned") }
                 "Banned: $id"
             }
             "unban" -> if (bans.removeAll { it.steamId == a.getOrNull(0) }) "Unbanned User: ${a[0]}" else "User ${a.getOrNull(0).orEmpty()} isn't banned"
             "banlistex" -> bans.withIndex().joinToString("\n") { (i, b) -> "${i + 1} ${b.steamId} \"${b.name}\" \"${b.reason}\" ${b.expiry}" }
+            "combatlog", "server.combatlog" -> combatLog(a.getOrNull(0))
             "mute" -> "Muted ${a.getOrNull(0).orEmpty()}"
             "unmute" -> "Unmuted ${a.getOrNull(0).orEmpty()}"
             "teleport" -> "Teleported ${a.getOrNull(0).orEmpty()} to ${a.getOrNull(1).orEmpty()}"
@@ -209,6 +211,39 @@ class DemoWorld(
 
     private var ticks = 0
 
+    /** A pretend combat log in Rust's text-table layout (see CombatLogParser). */
+    private fun combatLog(id: String?): String {
+        val me = find(id) ?: return "invalid player"
+        val others = players.filter { it !== me }
+        if (others.isEmpty()) return "Combat log empty."
+        val weapons = listOf("rifle.ak" to "riflebullet", "pistol.semiauto" to "pistolbullet", "bow.hunting" to "arrow.wooden", "shotgun.pump" to "buckshot")
+        val areas = listOf("head", "chest", "stomach", "arm", "leg")
+        val head = listOf("time", "attacker", "id", "target", "id", "weapon", "ammo", "area", "distance", "old_hp", "new_hp", "info")
+        var t = 300 + random.nextInt(200)
+        val rows = (0 until 8).map {
+            val o = others[random.nextInt(others.size)]; val out = random.nextInt(10) < 6
+            val (w, ammo) = weapons[random.nextInt(weapons.size)]
+            val hp = 20 + random.nextInt(80); val left = (hp - 5 - random.nextInt(40)).coerceAtLeast(0)
+            t -= 10 + random.nextInt(40)
+            listOf("${t}.00s", if (out) me.name else o.name, if (out) me.steamId else o.steamId, if (out) o.name else me.name, if (out) o.steamId else me.steamId,
+                w, ammo, areas[random.nextInt(areas.size)], String.format(java.util.Locale.US, "%.1fm", 3 + random.nextDouble() * 180), "$hp.0", "$left.0", if (left == 0) "killed" else "")
+        }
+        val all = listOf(head) + rows
+        val widths = head.indices.map { c -> all.maxOf { it[c].length } }
+        return all.joinToString("\n") { r -> r.mapIndexed { c, v -> v.padEnd(widths[c]) }.joinToString("  ").trimEnd() }
+    }
+
+    /** An F7 report, the way Rust sends it (see RconParsers.parseReport). */
+    private fun report(from: Player, about: Player) {
+        val (type, subject, message) = REPORTS[random.nextInt(REPORTS.size)]
+        val json = buildJsonObject {
+            put("PlayerId", from.steamId); put("PlayerName", from.name)
+            put("TargetId", about.steamId); put("TargetName", about.name)
+            put("Subject", subject); put("Message", message); put("Type", type)
+        }.toString()
+        emit(RconMessage(-1, json, "Report"))
+    }
+
     /** Called every [TICK_MS]: console noise, the odd chat line, players drifting in and out, pings and health moving. */
     fun tick() {
         ticks++
@@ -229,6 +264,11 @@ class DemoWorld(
                 log("${p.address}/${p.steamId}/${p.name} disconnecting: disconnect")
             }
         }
+        if (ticks % 48 == 20 && players.size >= 2) {
+            val from = players[random.nextInt(players.size)]
+            val about = players.filter { it !== from }.random(random)
+            report(from, about)
+        }
         for (p in players) {
             p.ping = (p.ping + random.nextInt(-10, 11)).coerceIn(8, 320)
             p.health = (p.health + random.nextInt(-7, 8)).coerceIn(5.0, 100.0)
@@ -237,6 +277,11 @@ class DemoWorld(
 
     companion object {
         const val TICK_MS = 2_500L
+        private val REPORTS = listOf(
+            Triple("cheat", "aimbot", "Hit me 6 times through a wall at oil rig"),
+            Triple("abuse", "toxic in chat", "Keeps insulting everyone in global"),
+            Triple("spam", "advertising", "Posting a discord link every minute"),
+        )
         const val HOSTNAME = "Bunker Demo Server [PVE x2]"
         const val MAX_PLAYERS = 100
 

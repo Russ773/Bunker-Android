@@ -85,6 +85,7 @@ class Notifier(private val context: Context, private val app: AppContainer) {
             is SessionEvent.Restarted -> AlertText.of(server, event)?.let { alert(ID_RESTART, it.first, it.second) }
             is SessionEvent.LowFps -> AlertText.of(server, event)?.let { alert(ID_FPS, it.first, it.second) }
             is SessionEvent.PlayerDrop -> AlertText.of(server, event)?.let { alert(ID_DROP, it.first, it.second) }
+            is SessionEvent.Reported -> AlertText.of(server, event)?.let { alert(ID_REPORT, it.first, it.second) }
             is SessionEvent.WatchedJoined -> AlertText.of(server, event)?.let { alert(ID_WATCH + (event.steamId.takeLast(3).toIntOrNull() ?: 0), it.first, it.second, CH_WATCH) }
         }
     }
@@ -112,6 +113,7 @@ class Notifier(private val context: Context, private val app: AppContainer) {
         const val ID_RESTART = 5
         const val ID_FPS = 6
         const val ID_DROP = 7
+        const val ID_REPORT = 8
         const val ID_WATCH = 1000 // plus the last three digits of the Steam ID, so two watched players do not replace each other
     }
 }

@@ -17,6 +17,7 @@ class AppContainer(val context: Context) {
     val settings = SettingsStore(context)
     val items = ItemCatalog(context, http) { settings.current.useOnlineItemList }
     val notifier = Notifier(context, this)
+    val discord = DiscordAlerts(this)
     val sessions = SessionManager(this)
 
     /** For work that must outlive the screen that started it (such as waiting for the server's reply to a kick). */
@@ -59,7 +60,7 @@ class SessionManager(private val app: AppContainer) {
         app.settings.setActive(serverId)
         val s = ServerSession(profile, app)
         _session.value = s
-        alertsJob = scope.launch { s.events.collect { app.notifier.onEvent(s, it) } }
+        alertsJob = scope.launch { s.events.collect { app.notifier.onEvent(s, it); app.discord.onEvent(s, it) } }
         if (connect) s.connect()
         if (app.settings.current.keepConnected) ConnectionService.start(app.context)
         return s

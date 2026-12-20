@@ -71,6 +71,29 @@ function tokenise(line) {
 function chat(name, id, text, colour, channel = 0) {
   broadcast({ Identifier: -1, Type: 'Chat', Stacktrace: '', Message: JSON.stringify({ Channel: channel, Message: text, UserId: id, Username: name, Color: colour, Time: Math.floor(Date.now() / 1000) }) });
 }
+// An F7 report, sent the way Rust sends it: Type "Report", the text is JSON. Without a target it is feedback.
+const reportReasons = [['cheat', 'aimbot', 'Hit me 6 times through a wall at oil rig'], ['abuse', 'toxic in chat', 'Keeps spamming slurs in global'], ['cheat', 'esp', 'Knew exactly where my stash was'], ['name', 'offensive name', ''], ['spam', 'advertising', 'Posting a discord link every minute']];
+function report(fromP, toP, pick) {
+  const [type, subject, message] = pick || reportReasons[rand(reportReasons.length)];
+  broadcast({ Identifier: -1, Type: 'Report', Stacktrace: '', Message: JSON.stringify({ PlayerId: fromP.SteamID, PlayerName: fromP.DisplayName, TargetId: toP ? toP.SteamID : '', TargetName: toP ? toP.DisplayName : '', Subject: subject, Message: message, Type: type }) });
+}
+// A combat log in Rust's text-table layout: a header row, then one padded row per hit.
+function combatLog(id) {
+  const me = findPlayer(id); if (!me) return 'invalid player';
+  const others = players.filter(p => p !== me); if (!others.length) return 'Combat log empty.';
+  const weapons = [['rifle.ak', 'riflebullet'], ['rifle.lr300', 'riflebullet'], ['pistol.semiauto', 'pistolbullet'], ['bow.hunting', 'arrow.wooden'], ['shotgun.pump', 'buckshot']];
+  const areas = ['head', 'chest', 'stomach', 'arm', 'leg', 'head'];
+  const head = ['time', 'attacker', 'id', 'target', 'id', 'weapon', 'ammo', 'area', 'distance', 'old_hp', 'new_hp', 'info', 'hits', 'integrity', 'travel', 'mismatch', 'desync'];
+  const rows = []; let t = 300 + rand(200);
+  for (let i = 0; i < 9; i++) {
+    const o = others[rand(others.length)]; const out = Math.random() < 0.6; const [w, a] = weapons[rand(weapons.length)];
+    const hp = 20 + rand(80); const dmg = 5 + rand(40);
+    rows.push([(t -= 10 + rand(40)).toFixed(2) + 's', out ? me.DisplayName : o.DisplayName, out ? me.SteamID : o.SteamID, out ? o.DisplayName : me.DisplayName, out ? o.SteamID : me.SteamID,
+      w, a, areas[rand(areas.length)], (3 + Math.random() * 180).toFixed(1) + 'm', hp.toFixed(1), Math.max(0, hp - dmg).toFixed(1), hp - dmg <= 0 ? 'killed' : '', '1', '1.00', '0.05s', '0.00m', '0']);
+  }
+  const all = [head, ...rows]; const w = head.map((_, c) => Math.max(...all.map(r => r[c].length)));
+  return all.map(r => r.map((v, c) => v.padEnd(w[c])).join('  ').trimEnd()).join('\n') + '\n';
+}
 function log(text, type = 'Generic') { broadcast({ Identifier: -1, Type: type, Stacktrace: '', Message: text }); }
 
 function run(line) {
@@ -78,12 +101,15 @@ function run(line) {
   switch ((cmd || '').toLowerCase()) {
     case 'serverinfo': return serverInfo();
     case 'playerlist': return playerList();
+    case 'mock.report': { if (players.length < 2) return 'need two players'; const f = players[rand(players.length)]; let t = players[rand(players.length)]; while (t === f) t = players[rand(players.length)]; report(f, a[0] === 'feedback' ? null : t, a[0] === 'feedback' ? ['bug', 'stuck in rock', 'Fell through the map near the dome'] : null); return 'report sent'; }
+    case 'combatlog': case 'server.combatlog': return combatLog(a[0]);
     case 'say': chat('SERVER', '0', a.join(' '), '#eee'); return '';
     case 'bunker.say':
       if (NO_PLUGIN) return 'Unknown command: bunker.say';
       chat(a[1], a[0], a[3], a[2]); return 'sent';
     case 'kick': { const p = findPlayer(a[0]); if (!p) return `Player not found: ${a[0]}`; players.splice(players.indexOf(p), 1); log(`${p.SteamID}/${p.DisplayName} kicked: ${a[1] || ''}`); return `Kicked: ${p.DisplayName}`; }
-    case 'banid': bans.push({ id: a[0], name: a[1] || '', reason: a[2] || '', expiry: -1 }); { const p = findPlayer(a[0]); if (p) players.splice(players.indexOf(p), 1); } return `Banned: ${a[0]}`;
+    case 'banid': { const d = /^(\d+)([smhdw])$/.exec(a[3] || ''); const secs = d ? +d[1] * { s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[d[2]] : 0;
+      bans.push({ id: a[0], name: a[1] || '', reason: a[2] || '', expiry: secs ? Math.floor(Date.now() / 1000) + secs : -1 }); } { const p = findPlayer(a[0]); if (p) players.splice(players.indexOf(p), 1); } return `Banned: ${a[0]}`;
     case 'unban': { const i = bans.findIndex(b => b.id === a[0]); if (i < 0) return `User ${a[0]} isn't banned`; bans.splice(i, 1); return `Unbanned User: ${a[0]}`; }
     case 'banlistex': return bans.map((b, i) => `${i + 1} ${b.id} "${b.name}" "${b.reason}" ${b.expiry}`).join('\n');
     case 'mute': return `Muted ${a[0]}`;
@@ -192,6 +218,7 @@ every(7000, () => {
   const team = Math.random() < 0.15; const tag = Math.random() < 0.2 ? '[VIP] ' : '';
   chat(p.DisplayName, p.SteamID, tag ? `${tag}${p.DisplayName}: ${lines[rand(lines.length)]}` : lines[rand(lines.length)], p.colour, team ? 1 : 0);
 });
+every(60000, () => { if (STATIC || players.length < 2) return; const f = players[rand(players.length)]; let t = players[rand(players.length)]; if (t !== f) report(f, t); });
 every(4000, () => { for (const p of players) { p.Ping = Math.max(8, Math.min(320, p.Ping + rand(21) - 10)); p.Health = Math.max(5, Math.min(100, p.Health + rand(15) - 7)); } });
 
 server.listen(PORT, '0.0.0.0', () => {
